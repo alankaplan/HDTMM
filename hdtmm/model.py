@@ -1,0 +1,322 @@
+#!/usr/bin/env python
+
+import numpy as np
+import scipy.stats
+import pandas
+import sys
+
+def _rand_prob_vec(n):
+    a = np.random.random(n) + 0.001
+    return a/sum(a)
+    
+def _norm_logp(p):
+    b = np.max(p, axis=1)[:, None]
+    cll_norm = [np.exp(p[i0] - b[i0] - np.log(np.sum(np.exp(p[i0] - b[i0])))) for i0 in range(len(p))]
+    return np.array(cll_norm)
+
+def _logsumexp(p):
+    b = np.max(p, axis=1)[:, None]
+    lse = [b[i0] + np.log(np.sum(np.exp(p[i0] - b[i0]))) for i0 in range(len(p))]
+    return lse
+
+def _init_dist_params(dist_type, minv, maxv, M, data):
+    p = np.random.random()/2
+    #p = 0.01
+    if dist_type == 'C':
+        k = data.unique()
+        n = len(k)
+        pv = _rand_prob_vec(n)
+        pv = pv - 0.1*np.min(pv)
+        pd = {k[i0]: pv[i0] for i0 in range(n)}
+        return (n, [p, pd])
+    elif dist_type == 'O':
+        return (3, [p, [np.random.random()*(maxv - minv) + minv, ((maxv - minv)/M/3)**2]])
+    elif dist_type == 'R':
+        m0 = data.min()
+        m1 = data.max()
+        return (3, [p, [np.random.random()*(m1 - m0) + m0, ((m1 - m0)/M)**2]])
+    elif dist_type == 'PR':
+        m0 = data.min()
+        m1 = data.max()
+        a = np.random.random()*(m1 - m0) + m0
+        b = ((m1 - m0)/M)**2
+        pz = np.random.random()/4
+        #return (3, [p, [b/a, a**2/b]])
+        return (4, [p, [pz, b/a, a**2/b]])
+
+def _init_params(model_def, M, data):
+    var_names = list(model_def.keys())
+
+    params = [_rand_prob_vec(M)]
+    num_params = M - 1
+    for m0 in range(M):
+        params_m = {}
+        for v0 in var_names:
+            v_inf = model_def[v0]
+            (np, params_m[v0]) = _init_dist_params(v_inf[0], v_inf[1], v_inf[2], M, data[v0])
+            num_params = num_params + np
+        params.append(params_m)
+
+    return (num_params, params)
+
+def _quant_g(minv, maxv, m, v):
+    pv = [scipy.stats.norm(m, np.sqrt(v)).pdf(i0) for i0 in range(minv, maxv + 1)]
+    pv = pv/sum(pv)
+
+    return pv
+
+def _sample(model_def, params):
+    var_names = list(model_def.keys())
+    a = params[0]
+    M = len(a)
+
+    m = np.random.choice(range(M), p=a)
+    params_m = params[m + 1]
+    s = {}
+    for v0 in var_names:
+        vt = model_def[v0][0]
+        params_mv = params_m[v0]
+        missp = params_mv[0]
+        varp = params_mv[1]
+        missing = np.random.choice([True, False], p=[missp, 1 - missp])
+        if missing:
+            s[v0] = None
+        else:
+            if vt == 'C':
+                pv = varp.values()
+                pv = pv/sum(pv)
+                s[v0] = np.random.choice(list(varp.keys()), p=list(pv))
+            elif vt == 'O':
+                minv = model_def[v0][1]
+                maxv = model_def[v0][2]
+                pv = _quant_g(minv, maxv, varp[0], varp[1])
+                s[v0] = int(np.random.choice(range(minv, maxv + 1), p=pv))
+            elif vt == 'R':
+                s[v0] = np.random.normal(varp[0], np.sqrt(varp[1]))
+            elif vt == 'PR':
+                z = np.random.choice([True, False], p=[varp[0], 1 - var[0]])
+                if True:
+                    s[v0] = 0
+                else:
+                    s[v0] = np.random.gamma(varp[1], varp[2])
+
+    return s
+
+def _loglike(dist_type, minv, maxv, data, params):
+    missp = params[0]
+    varp = params[1]
+    N = len(data)
+    ll = np.nan*np.empty(N) # invalid value encountered?
+    missing_idx = pandas.isnull(data)
+    ll[missing_idx] = np.log(missp)
+    N_nm = sum(~missing_idx)
+    #if pandas.isnull(data):
+    #    return np.log(missp)
+    if dist_type == 'C':
+        #ll[~missing_idx] = [np.log(varp[d0]) for d0 in data[~missing_idx]]
+        k = 1 - sum(varp.values())
+        ll[~missing_idx] = [np.log(1 - missp) + np.log(varp.get(d0, k)) for d0 in data[~missing_idx]]
+        #return np.log(varp[data])
+    elif dist_type == 'O':
+        pv = _quant_g(minv, maxv, varp[0], varp[1])
+        pv = [p0*N_nm + 1 for p0 in pv]
+        pv = np.array([p0/sum(pv) for p0 in pv])
+        ll[~missing_idx] = [np.log(1 - missp) + np.log(pv[d0 - minv]) for d0 in data[~missing_idx]]
+        #return np.log(pv[data - minv])
+    elif dist_type == 'R':
+        ll[~missing_idx] = np.log(1 - missp) + scipy.stats.norm(varp[0], np.sqrt(varp[1])).logpdf(data[~missing_idx])
+        #return scipy.stats.norm(varp[0], np.sqrt(varp[1])).logpdf(data)
+    elif dist_type == 'PR':
+        z_idx = np.where(data == 0)
+        ll[z_idx] = np.log(1 - missp) + len(z_idx)*np.log(varp[0])
+        pos_idx = np.where(data > 0)[0]
+        ll[pos_idx] = np.log(1 - missp) + scipy.stats.gamma(varp[1], loc=0, scale=varp[2]).logpdf(data[pos_idx])
+        #ll[~missing_idx] = np.log(1 - missp) + scipy.stats.gamma(varp[0], loc=0, scale=varp[1]).logpdf(data[~missing_idx])
+        #return scipy.stats.gamma(varp[0], loc=0, scale=varp[1]).logpdf(data)
+
+    return ll
+
+#def _component_probs(model_def, params, data):
+def _probs(model_def, params, data):
+    var_names = list(model_def.keys())
+
+    a = params[0]
+    M = len(a)
+    p = []
+    for m0 in range(M):
+        pv = []
+        for v0 in var_names:
+            v_inf = model_def[v0]
+            v_params = params[m0 + 1][v0]
+            #pv.append(np.log(a[m0]) + _loglike(v_inf[0], v_inf[1], v_inf[2], data[v0], v_params))
+            pv.append(_loglike(v_inf[0], v_inf[1], v_inf[2], data[v0], v_params))
+
+        p.append(pv)
+
+    return np.array(p).transpose([2, 0, 1])
+ 
+def _est_dist_params(dist_type, data, w):
+    N = len(data)
+    missing_idx = pandas.isnull(data)
+    missing_p = (np.sum(w[missing_idx]) + 1)/(sum(w) + 1)
+    #missing_p = (np.sum(w[missing_idx]))/(sum(w))
+    data_filled = data.dropna()
+    w_filled = w[~missing_idx]
+    if dist_type == 'C':
+        k = data_filled.unique()
+        p_unob = 1/(2 + sum(w_filled))
+        f_unob = p_unob/len(k)
+        pd = {k0: (sum(w_filled[data_filled == k0]) + 1/len(k))/(sum(w_filled) + 1) - f_unob for k0 in k}
+        #breakpoint() # check that pd doesn't have < 0 values
+        #pd = {k0: sum(w_filled[data_filled == k0])/sum(w_filled) for k0 in k}
+        return [missing_p, pd]
+    elif dist_type == 'O' or dist_type == 'R':
+        if sum(w_filled) == 0: # need to smooth w
+            breakpoint()
+        mu = np.dot(w_filled, data_filled)/sum(w_filled)
+        sm = (np.std(data)/100)**2
+        #sm = 0
+        v = sm + np.dot(w_filled, (data_filled - mu)**2)/sum(w_filled)
+        #v = np.dot(w_filled, (data_filled - mu)**2)/sum(w_filled)
+        if v == 0:
+            breakpoint()
+        return [missing_p, [mu, v]]
+    elif dist_type == 'PR':
+        z_idx = np.where(data == 0)
+        p_z = (np.sum(w[z_idx]) + 1)/(sum(w) + 1)
+        pos_idx = np.where(data > 0)[0]
+        #s = np.log(np.dot(w_filled, data_filled)/sum(w_filled)) - np.dot(w_filled, np.log(data_filled))/sum(w_filled)
+        s = np.log(np.dot(w[pos_idx], data[pos_idx])/sum(w[pos_idx])) - np.dot(w[pos_idx], np.log(data[pos_idx]))/sum(w[pos_idx])
+        if s == 0:
+            breakpoint()
+            mu = np.dot(w[pos_idx], data[pos_idx])/sum(w[pos_idx])
+            sm = (np.std(data)/100)**2
+            k = mu**2/sm
+            theta = sm/mu
+            return [missing_p, [p_z, k, theta]]
+        k = (3 - s + np.sqrt((s - 3)**2 + 14*s))/(12*s)
+        #theta = np.dot(w_filled, data_filled)/sum(w_filled)/k
+        theta = np.dot(w[pos_idx], data[pos_idx])/sum(w[pos_idx])/k
+        if k == 0:
+            breakpoint()
+        if theta == 0:
+            breakpoint()
+        return [missing_p, [p_z, k, theta]]
+
+def _est_params(model_def, M, data, w):
+    var_names = list(model_def.keys())
+    M = w.shape[1]
+
+    w = w + 0.001
+    w = w/np.sum(w, axis=1)[:, None]
+    params = [np.mean(w, axis=0)]
+    #wext = np.vstack((w, np.ones((1, M))/M))
+    #params = [np.mean(wext, axis=0)]
+    for m0 in range(M):
+        params_m = {}
+        for v0 in var_names:
+            v_inf = model_def[v0]
+            params_m[v0] = _est_dist_params(v_inf[0], data[v0], w[:, m0])
+        params.append(params_m)
+
+    return params
+
+
+class hdtmm:
+    def __init__(self, model_def, M):
+        # model_def is a dictionary
+        #   var_name: [type, min, max, direction]
+        #
+        #      type: one of 'C', 'O', 'R', 'PR'
+        #      min: minimum value or None
+        #      max: maximum value of None
+        #      direction: True for bad --> good
+        #                 False for good --> bad
+        #                 None if not applicable
+        #
+        #   M is the number of latent states
+        #
+
+        self.model_def = model_def
+        self.M = M
+
+    def init_params(self, data):
+        (np, p) = _init_params(self.model_def, self.M, data)
+        self.num_params = np
+        self.params = p
+
+    def sample(self, N):
+        data = []
+        for n0 in range(N):
+            data.append(_sample(self.model_def, self.params))
+
+        dtypes_Int64 = {i0: 'Int64' for i0 in self.model_def.keys() if self.model_def[i0][0] == 'O'}
+        return pandas.DataFrame(data).astype(dtypes_Int64)
+
+    def Estep(self, data, P=None):
+        if P is None:
+            P = _probs(self.model_def, self.params, data)
+        P = np.sum(P, axis=2)
+        P = P + np.log(self.params[0])
+        P_norm = _norm_logp(P)
+
+        return P_norm
+
+    def Mstep(self, data, w):
+        self.params = _est_params(self.model_def, self.M, data, w)
+
+    def LL(self, data, P=None):
+        if P is None:
+            P = _probs(self.model_def, self.params, data)  # N x M x V
+        P = np.sum(P, axis=2)
+        P = P + np.log(self.params[0])
+        Plse = np.array(_logsumexp(P))
+        P = np.sum(Plse)
+        #Plse = _logsumexp(P)
+
+        return np.sum(Plse)
+
+    def estimate(self, data, verbose=False, th=0.001, selbest=False):
+        # data is a pandas dataframe
+        #    variable names must match var_names in self.model_def
+        #
+
+        self.init_params(data)
+        p_old = self.params[0]
+        cr = np.inf
+        ll_n = np.log(len(data)) + np.log(len(self.model_def))
+        P = _probs(self.model_def, self.params, data)
+        ll = self.LL(data, P) - ll_n
+        if verbose:
+            sys.stdout.write('Iteration 0: %f\n'%ll)
+            sys.stdout.flush()
+
+        #for i0 in range(100):
+        i0 = 0
+        if selbest:
+            ll_best = ll
+            params_best = self.params
+            P_best = P
+        while cr > th:
+            i0 = i0 + 1
+            a = self.Estep(data, P)
+            self.Mstep(data, a)
+            p_new = self.params[0]
+            cr = np.max(np.abs(p_new - p_old))
+            p_old = p_new
+            P = _probs(self.model_def, self.params, data)
+            ll = self.LL(data, P) - ll_n
+            if selbest:
+                if ll > ll_best:
+                    ll_best = ll
+                    params_best = self.params
+                    P_best = P
+            if verbose:
+                sys.stdout.write('Iteration %i: %f, %f\n'%(i0, ll, cr))
+                sys.stdout.flush()
+        self.P = P
+        if selbest:
+            self.params = params_best
+            self.P = P_best
+            sys.stdout.write('* Selected: %f\n'%(ll_best))
+            sys.stdout.flush()
