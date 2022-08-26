@@ -3,6 +3,8 @@
 import numpy as np
 import scipy.stats
 import pandas
+import pickle
+import os.path
 import sys
 
 def _rand_prob_vec(n):
@@ -83,8 +85,8 @@ def _sample(model_def, params):
         else:
             if vt == 'C':
                 pv = varp.values()
-                pv = pv/sum(pv)
-                s[v0] = np.random.choice(list(varp.keys()), p=list(pv))
+                pv = np.array(list(pv))/sum(pv)
+                s[v0] = np.random.choice(list(varp.keys()), p=pv)
             elif vt == 'O':
                 minv = model_def[v0][1]
                 maxv = model_def[v0][2]
@@ -93,8 +95,8 @@ def _sample(model_def, params):
             elif vt == 'R':
                 s[v0] = np.random.normal(varp[0], np.sqrt(varp[1]))
             elif vt == 'PR':
-                z = np.random.choice([True, False], p=[varp[0], 1 - var[0]])
-                if True:
+                z = np.random.choice([True, False], p=[varp[0], 1 - varp[0]])
+                if z:
                     s[v0] = 0
                 else:
                     s[v0] = np.random.gamma(varp[1], varp[2])
@@ -204,6 +206,34 @@ def _est_params(model_def, M, data, w):
     return params
 
 
+def _write_chkpt(i0, ll, cr, params, chkpnt):
+    with open(chkpnt + '.iter', 'a') as fid:
+        if ll is None:
+            fid.write('%i\n'%i0)
+        else:
+            fid.write('%i, %f, %f\n'%(i0, ll, cr))
+
+    with open(chkpnt + '.params', 'wb') as fid:
+        pickle.dump(params, fid)
+
+def _load_chkpnt(chkpnt):
+    iter_num = []
+    ll = []
+    cr = []
+    with open(chkpnt + '.iter', 'r') as fid:
+        for line in fid:
+            x = line.split(',')
+            iter_num.append(int(x[0].strip()))
+            if len(x) > 1:
+                ll.append(float(x[1].strip()))
+                cr.append(float(x[2].strip()))
+
+    with open(chkpnt + '.params', 'rb') as fid:
+        params = pickle.load(fid)
+
+    return (iter_num, ll, cr, params)
+
+
 class hdtmm:
     def __init__(self, model_def, M):
         # model_def is a dictionary
@@ -257,46 +287,63 @@ class hdtmm:
 
         return np.sum(Plse)
 
-    def estimate(self, data, verbose=False, th=0.001, selbest=False):
+    def estimate(self, data, verbose=False, th=0.001, chkpnt=None):
         # data is a pandas dataframe
         #    variable names must match var_names in self.model_def
         #
 
-        self.init_params(data)
-        p_old = self.params[0]
-        cr = np.inf
+        if chkpnt is not None:
+            if os.path.exists(chkpnt + '.iter'):
+                (it_nums, lls, crs, params) = _load_chkpnt(chkpnt)
+                self.__dict__ = params
+                p_old = self.params[0]
+                it_c = it_nums[-1]
+                for i0 in range(it_c):
+                    sys.stdout.write('Iteration %i: %f, %f\n'%(it_nums[i0] + 1, lls[i0], crs[i0]))
+                    sys.stdout.flush()
+                i0 = it_nums[-1]
+                ll = lls[-1]
+                cr = crs[-1]
+            else:
+                i0 = 0
+        else:
+            i0 = 0
+        
         ll_n = np.log(len(data)) + np.log(len(self.model_def))
-        P = _probs(self.model_def, self.params, data)
-        ll = self.LL(data, P) - ll_n
-        if verbose:
-            sys.stdout.write('Iteration 0: %f\n'%ll)
-            sys.stdout.flush()
+        if i0 == 0:
+            self.init_params(data)
+            p_old = self.params[0]
+            cr = np.inf
+            #ll_n = np.log(len(data)) + np.log(len(self.model_def))
+            #P = _probs(self.model_def, self.params, data)
+            #ll = self.LL(data, P) - ll_n
+            #if verbose:
+            #    sys.stdout.write('Iteration 0: %f\n'%ll)
+            #    sys.stdout.flush()
+            if chkpnt is not None:
+                _write_chkpt(0, None, None, self.__dict__, chkpnt)
+            #i0 = i0 + 1
 
-        i0 = 0
-        if selbest:
-            ll_best = ll
-            params_best = self.params
-            P_best = P
+        #i0 = 0
         while cr > th:
-            i0 = i0 + 1
-            a = self.Estep(data, P)
-            self.Mstep(data, a)
-            p_new = self.params[0]
-            cr = np.max(np.abs(p_new - p_old))
-            p_old = p_new
             P = _probs(self.model_def, self.params, data)
             ll = self.LL(data, P) - ll_n
-            if selbest:
-                if ll > ll_best:
-                    ll_best = ll
-                    params_best = self.params
-                    P_best = P
             if verbose:
                 sys.stdout.write('Iteration %i: %f, %f\n'%(i0, ll, cr))
                 sys.stdout.flush()
+            i0 = i0 + 1
+
+            a = self.Estep(data, P)
+            self.Mstep(data, a)
+            if chkpnt is not None:
+                _write_chkpt(i0, ll, cr, self.__dict__, chkpnt)
+            p_new = self.params[0]
+            cr = np.max(np.abs(p_new - p_old))
+            p_old = p_new
+            #P = _probs(self.model_def, self.params, data)
+            #ll = self.LL(data, P) - ll_n
+            #i0 = i0 + 1
+            #if verbose:
+            #    sys.stdout.write('Iteration %i: %f, %f\n'%(i0, ll, cr))
+            #    sys.stdout.flush()
         self.P = P
-        if selbest:
-            self.params = params_best
-            self.P = P_best
-            sys.stdout.write('* Selected: %f\n'%(ll_best))
-            sys.stdout.flush()

@@ -20,7 +20,7 @@ class msel:
             if verbose:
                 sys.stdout.write('M = %i\n'%m0.M)
                 sys.stdout.flush()
-            m0.estimate(data, verbose, th, selbest=False)
+            m0.estimate(data, verbose, th)
             ll = m0.LL(data, m0.P)
             b = m0.num_params*np.log(N) - 2*ll
             bic.append(b)
