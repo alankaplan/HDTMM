@@ -346,4 +346,10 @@ class hdtmm:
             #if verbose:
             #    sys.stdout.write('Iteration %i: %f, %f\n'%(i0, ll, cr))
             #    sys.stdout.flush()
+
+        P = _probs(self.model_def, self.params, data)
+        ll = self.LL(data, P) - ll_n
+        if verbose:
+            sys.stdout.write('Iteration %i: %f, %f\n'%(i0, ll, cr))
+            sys.stdout.flush()
         self.P = P
