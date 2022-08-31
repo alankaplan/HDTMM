@@ -219,7 +219,7 @@ def _write_chkpt(i0, ll, cr, params, chkpnt):
 def _load_chkpnt(chkpnt):
     iter_num = []
     ll = []
-    cr = []
+    cr = [np.inf]
     with open(chkpnt + '.iter', 'r') as fid:
         for line in fid:
             x = line.split(',')
@@ -307,7 +307,7 @@ class hdtmm:
                 p_old = self.params[0]
                 it_c = it_nums[-1]
                 for i0 in range(it_c):
-                    sys.stdout.write('Iteration %i: %f, %f\n'%(it_nums[i0] + 1, lls[i0], crs[i0]))
+                    sys.stdout.write('Iteration %i: %f, %f\n'%(it_nums[i0], lls[i0], crs[i0]))
                     sys.stdout.flush()
                 i0 = it_nums[-1]
                 ll = lls[-1]
@@ -343,11 +343,11 @@ class hdtmm:
 
             a = self.Estep(data, P)
             self.Mstep(data, a)
-            if chkpnt is not None:
-                _write_chkpt(i0, ll, cr, self.__dict__, chkpnt)
             p_new = self.params[0]
             cr = np.max(np.abs(p_new - p_old))
             p_old = p_new
+            if chkpnt is not None:
+                _write_chkpt(i0, ll, cr, self.__dict__, chkpnt)
             #P = _probs(self.model_def, self.params, data)
             #ll = self.LL(data, P) - ll_n
             #i0 = i0 + 1
