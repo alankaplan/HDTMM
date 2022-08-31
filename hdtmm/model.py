@@ -7,8 +7,8 @@ import pickle
 import os.path
 import sys
 
-def _rand_prob_vec(n):
-    a = np.random.random(n) + 0.001
+def _rand_prob_vec(n, prng):
+    a = prng.random(n) + 0.001
     return a/sum(a)
     
 def _norm_logp(p):
@@ -21,41 +21,41 @@ def _logsumexp(p):
     lse = [b[i0] + np.log(np.sum(np.exp(p[i0] - b[i0]))) for i0 in range(len(p))]
     return lse
 
-def _init_dist_params(dist_type, minv, maxv, M, data):
-    p = np.random.random()/2
+def _init_dist_params(dist_type, minv, maxv, M, data, prng):
+    p = prng.random()/2
     if dist_type == 'C':
         k = data.unique()
         n = len(k)
-        pv = _rand_prob_vec(n)
+        pv = _rand_prob_vec(n, prng)
         pv = pv - 0.1*np.min(pv)
         pd = {k[i0]: pv[i0] for i0 in range(n)}
         return (n, [p, pd])
     elif dist_type == 'O':
-        return (3, [p, [np.random.random()*(maxv - minv) + minv, ((maxv - minv)/M/3)**2]])
+        return (3, [p, [prng.random()*(maxv - minv) + minv, ((maxv - minv)/M/3)**2]])
     elif dist_type == 'R':
         m0 = data.min()
         m1 = data.max()
-        return (3, [p, [np.random.random()*(m1 - m0) + m0, ((m1 - m0)/M)**2]])
+        return (3, [p, [prng.random()*(m1 - m0) + m0, ((m1 - m0)/M)**2]])
     elif dist_type == 'PR':
         m0 = data.min()
         m1 = data.max()
-        a = np.random.random()*(m1 - m0) + m0
+        a = prng.random()*(m1 - m0) + m0
         b = ((m1 - m0)/M)**2
-        pz = np.random.random()/4
+        pz = prng.random()/4
         #return (3, [p, [b/a, a**2/b]])
         return (4, [p, [pz, b/a, a**2/b]])
 
-def _init_params(model_def, M, data):
+def _init_params(model_def, M, data, prng):
     var_names = list(model_def.keys())
 
-    params = [_rand_prob_vec(M)]
+    params = [_rand_prob_vec(M, prng)]
     num_params = M - 1
     for m0 in range(M):
         params_m = {}
         for v0 in var_names:
             v_inf = model_def[v0]
-            (np, params_m[v0]) = _init_dist_params(v_inf[0], v_inf[1], v_inf[2], M, data[v0])
-            num_params = num_params + np
+            (np0, params_m[v0]) = _init_dist_params(v_inf[0], v_inf[1], v_inf[2], M, data[v0], prng)
+            num_params = num_params + np0
         params.append(params_m)
 
     return (num_params, params)
@@ -66,12 +66,12 @@ def _quant_g(minv, maxv, m, v):
 
     return pv
 
-def _sample(model_def, params):
+def _sample(model_def, params, prng):
     var_names = list(model_def.keys())
     a = params[0]
     M = len(a)
 
-    m = np.random.choice(range(M), p=a)
+    m = prng.choice(range(M), p=a)
     params_m = params[m + 1]
     s = {}
     for v0 in var_names:
@@ -79,27 +79,27 @@ def _sample(model_def, params):
         params_mv = params_m[v0]
         missp = params_mv[0]
         varp = params_mv[1]
-        missing = np.random.choice([True, False], p=[missp, 1 - missp])
+        missing = prng.choice([True, False], p=[missp, 1 - missp])
         if missing:
             s[v0] = None
         else:
             if vt == 'C':
                 pv = varp.values()
                 pv = np.array(list(pv))/sum(pv)
-                s[v0] = np.random.choice(list(varp.keys()), p=pv)
+                s[v0] = prng.choice(list(varp.keys()), p=pv)
             elif vt == 'O':
                 minv = model_def[v0][1]
                 maxv = model_def[v0][2]
                 pv = _quant_g(minv, maxv, varp[0], varp[1])
-                s[v0] = int(np.random.choice(range(minv, maxv + 1), p=pv))
+                s[v0] = int(prng.choice(range(minv, maxv + 1), p=pv))
             elif vt == 'R':
-                s[v0] = np.random.normal(varp[0], np.sqrt(varp[1]))
+                s[v0] = prng.normal(varp[0], np.sqrt(varp[1]))
             elif vt == 'PR':
-                z = np.random.choice([True, False], p=[varp[0], 1 - varp[0]])
+                z = prng.choice([True, False], p=[varp[0], 1 - varp[0]])
                 if z:
                     s[v0] = 0
                 else:
-                    s[v0] = np.random.gamma(varp[1], varp[2])
+                    s[v0] = prng.gamma(varp[1], varp[2])
 
     return s
 
@@ -252,15 +252,23 @@ class hdtmm:
         self.model_def = model_def
         self.M = M
 
-    def init_params(self, data):
-        (np, p) = _init_params(self.model_def, self.M, data)
-        self.num_params = np
+    def init_params(self, data, randstate=None):
+        if randstate is not None:
+            prng = np.random.RandomState(randstate)
+        else:
+            prng = np.random.RandomState()
+        (num_params, p) = _init_params(self.model_def, self.M, data, prng)
+        self.num_params = num_params
         self.params = p
 
-    def sample(self, N):
+    def sample(self, N, randstate=None):
+        if randstate is not None:
+            prng = np.random.RandomState(randstate)
+        else:
+            prng = np.random.RandomState()
         data = []
         for n0 in range(N):
-            data.append(_sample(self.model_def, self.params))
+            data.append(_sample(self.model_def, self.params, prng))
 
         dtypes_Int64 = {i0: 'Int64' for i0 in self.model_def.keys() if self.model_def[i0][0] == 'O'}
         return pandas.DataFrame(data).astype(dtypes_Int64)
@@ -287,7 +295,7 @@ class hdtmm:
 
         return np.sum(Plse)
 
-    def estimate(self, data, verbose=False, th=0.001, chkpnt=None):
+    def estimate(self, data, verbose=False, th=0.001, chkpnt=None, randstate=None):
         # data is a pandas dataframe
         #    variable names must match var_names in self.model_def
         #
@@ -311,7 +319,7 @@ class hdtmm:
         
         ll_n = np.log(len(data)) + np.log(len(self.model_def))
         if i0 == 0:
-            self.init_params(data)
+            self.init_params(data, randstate=randstate)
             p_old = self.params[0]
             cr = np.inf
             #ll_n = np.log(len(data)) + np.log(len(self.model_def))
