@@ -322,17 +322,9 @@ class hdtmm:
             self.init_params(data, randstate=randstate)
             p_old = self.params[0]
             cr = np.inf
-            #ll_n = np.log(len(data)) + np.log(len(self.model_def))
-            #P = _probs(self.model_def, self.params, data)
-            #ll = self.LL(data, P) - ll_n
-            #if verbose:
-            #    sys.stdout.write('Iteration 0: %f\n'%ll)
-            #    sys.stdout.flush()
             if chkpnt is not None:
                 _write_chkpt(0, None, None, self.__dict__, chkpnt)
-            #i0 = i0 + 1
 
-        #i0 = 0
         while cr > th:
             P = _probs(self.model_def, self.params, data)
             ll = self.LL(data, P) - ll_n
@@ -348,12 +340,6 @@ class hdtmm:
             p_old = p_new
             if chkpnt is not None:
                 _write_chkpt(i0, ll, cr, self.__dict__, chkpnt)
-            #P = _probs(self.model_def, self.params, data)
-            #ll = self.LL(data, P) - ll_n
-            #i0 = i0 + 1
-            #if verbose:
-            #    sys.stdout.write('Iteration %i: %f, %f\n'%(i0, ll, cr))
-            #    sys.stdout.flush()
 
         P = _probs(self.model_def, self.params, data)
         ll = self.LL(data, P) - ll_n
