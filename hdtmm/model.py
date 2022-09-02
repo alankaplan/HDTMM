@@ -313,10 +313,11 @@ class hdtmm:
                     sys.stdout.write('Iteration %i: %f, %f\n'%(it_nums[i0], lls[i0], crs[i0]))
                     sys.stdout.flush()
                 i0 = it_nums[-1]
-                ll = lls[-1]
+                ll_best = max(lls)
                 cr = crs[-1]
                 if len(lls) == len(crs):
                     sys.stdout.write('Iteration %i: %f, %f\n'%(it_nums[-1], lls[-1], crs[-1]))
+                    sys.stdout.write('Final model: %f\n'%self.ll)
                     sys.stdout.flush()
                     return
             else:
@@ -329,12 +330,16 @@ class hdtmm:
             self.init_params(data, randstate=randstate)
             p_old = self.params[0]
             cr = np.inf
+            ll_best = -np.inf
             if chkpnt is not None:
                 _write_chkpt(0, None, cr, self.__dict__, chkpnt)
 
         while cr > th:
             P = _probs(self.model_def, self.params, data)
             ll = self.LL(data, P) - ll_n
+            if ll > ll_best:
+                ll_best = ll
+                self.params_best = self.params
             if verbose:
                 sys.stdout.write('Iteration %i: %f, %f\n'%(i0, ll, cr))
                 sys.stdout.flush()
@@ -350,9 +355,16 @@ class hdtmm:
 
         P = _probs(self.model_def, self.params, data)
         ll = self.LL(data, P) - ll_n
+        if ll > ll_best:
+            ll_best = ll
+            self.params_best = self.params
         if verbose:
             sys.stdout.write('Iteration %i: %f, %f\n'%(i0, ll, cr))
             sys.stdout.flush()
+        self.ll = ll_best
         self.P = P
+        self.params = self.params_best
         if chkpnt is not None:
             _write_chkpt(0, ll, None, self.__dict__, chkpnt)
+
+        sys.stdout.write('Final model: %f\n'%ll_best)
