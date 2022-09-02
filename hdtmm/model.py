@@ -209,9 +209,12 @@ def _est_params(model_def, M, data, w):
 def _write_chkpt(i0, ll, cr, params, chkpnt):
     with open(chkpnt + '.iter', 'a') as fid:
         if ll is None:
-            fid.write('%i\n'%i0)
+            fid.write('%i, %f'%(i0, cr))
+        elif cr is None:
+            fid.write(', %f\n'%ll)
         else:
-            fid.write('%i, %f, %f\n'%(i0, ll, cr))
+            fid.write(', %f\n'%ll)
+            fid.write('%i, %f'%(i0, cr))
 
     with open(chkpnt + '.params', 'wb') as fid:
         pickle.dump(params, fid)
@@ -219,14 +222,14 @@ def _write_chkpt(i0, ll, cr, params, chkpnt):
 def _load_chkpnt(chkpnt):
     iter_num = []
     ll = []
-    cr = [np.inf]
+    cr = []
     with open(chkpnt + '.iter', 'r') as fid:
         for line in fid:
             x = line.split(',')
             iter_num.append(int(x[0].strip()))
-            if len(x) > 1:
-                ll.append(float(x[1].strip()))
-                cr.append(float(x[2].strip()))
+            cr.append(float(x[1].strip()))
+            if len(x) == 3:
+                ll.append(float(x[2].strip()))
 
     with open(chkpnt + '.params', 'rb') as fid:
         params = pickle.load(fid)
@@ -312,6 +315,10 @@ class hdtmm:
                 i0 = it_nums[-1]
                 ll = lls[-1]
                 cr = crs[-1]
+                if len(lls) == len(crs):
+                    sys.stdout.write('Iteration %i: %f, %f\n'%(it_nums[-1], lls[-1], crs[-1]))
+                    sys.stdout.flush()
+                    return
             else:
                 i0 = 0
         else:
@@ -323,7 +330,7 @@ class hdtmm:
             p_old = self.params[0]
             cr = np.inf
             if chkpnt is not None:
-                _write_chkpt(0, None, None, self.__dict__, chkpnt)
+                _write_chkpt(0, None, cr, self.__dict__, chkpnt)
 
         while cr > th:
             P = _probs(self.model_def, self.params, data)
@@ -347,3 +354,5 @@ class hdtmm:
             sys.stdout.write('Iteration %i: %f, %f\n'%(i0, ll, cr))
             sys.stdout.flush()
         self.P = P
+        if chkpnt is not None:
+            _write_chkpt(0, ll, None, self.__dict__, chkpnt)
