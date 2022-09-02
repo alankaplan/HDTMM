@@ -303,6 +303,10 @@ class hdtmm:
         #    variable names must match var_names in self.model_def
         #
 
+        N = len(data)
+        #ll_n = np.log(N) + np.log(len(self.model_def))
+        ll_n = N*len(self.model_def)
+        
         if chkpnt is not None:
             if os.path.exists(chkpnt + '.iter'):
                 (it_nums, lls, crs, params) = _load_chkpnt(chkpnt)
@@ -310,14 +314,14 @@ class hdtmm:
                 p_old = self.params[0]
                 it_c = it_nums[-1]
                 for i0 in range(it_c):
-                    sys.stdout.write('Iteration %i: %f, %f\n'%(it_nums[i0], lls[i0], crs[i0]))
+                    sys.stdout.write('Iteration %i: %f, %f\n'%(it_nums[i0], lls[i0]/ll_n, crs[i0]))
                     sys.stdout.flush()
                 i0 = it_nums[-1]
                 ll_best = max(lls)
                 cr = crs[-1]
                 if len(lls) == len(crs):
-                    sys.stdout.write('Iteration %i: %f, %f\n'%(it_nums[-1], lls[-1], crs[-1]))
-                    sys.stdout.write('Final model: %f\n'%self.ll)
+                    sys.stdout.write('Iteration %i: %f, %f\n'%(it_nums[-1], lls[-1]/ll_n, crs[-1]))
+                    sys.stdout.write('Final model: %f, BIC %f\n'%(self.ll/ll_n, self.bic/ll_n))
                     sys.stdout.flush()
                     return
             else:
@@ -325,7 +329,6 @@ class hdtmm:
         else:
             i0 = 0
         
-        ll_n = np.log(len(data)) + np.log(len(self.model_def))
         if i0 == 0:
             self.init_params(data, randstate=randstate)
             p_old = self.params[0]
@@ -336,12 +339,12 @@ class hdtmm:
 
         while cr > th:
             P = _probs(self.model_def, self.params, data)
-            ll = self.LL(data, P) - ll_n
+            ll = self.LL(data, P)
             if ll > ll_best:
                 ll_best = ll
                 self.params_best = self.params
             if verbose:
-                sys.stdout.write('Iteration %i: %f, %f\n'%(i0, ll, cr))
+                sys.stdout.write('Iteration %i: %f, %f\n'%(i0, ll/ll_n, cr))
                 sys.stdout.flush()
             i0 = i0 + 1
 
@@ -354,17 +357,17 @@ class hdtmm:
                 _write_chkpt(i0, ll, cr, self.__dict__, chkpnt)
 
         P = _probs(self.model_def, self.params, data)
-        ll = self.LL(data, P) - ll_n
+        ll = self.LL(data, P)
         if ll > ll_best:
             ll_best = ll
             self.params_best = self.params
         if verbose:
-            sys.stdout.write('Iteration %i: %f, %f\n'%(i0, ll, cr))
+            sys.stdout.write('Iteration %i: %f, %f\n'%(i0, ll/ll_n, cr))
             sys.stdout.flush()
         self.ll = ll_best
-        self.P = P
+        self.bic = self.num_params*np.log(N) - 2*ll_best
         self.params = self.params_best
         if chkpnt is not None:
             _write_chkpt(0, ll, None, self.__dict__, chkpnt)
 
-        sys.stdout.write('Final model: %f\n'%ll_best)
+        sys.stdout.write('Final model: %f, BIC %f\n'%(ll_best/ll_n, self.bic/ll_n))
