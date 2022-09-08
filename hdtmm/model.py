@@ -107,7 +107,8 @@ def _loglike(dist_type, minv, maxv, data, params):
     missp = params[0]
     varp = params[1]
     N = len(data)
-    ll = np.nan*np.empty(N) # invalid value encountered?
+    ll = np.empty(N) # invalid value encountered?
+    ll[:] = np.nan
     missing_idx = pandas.isnull(data)
     ll[missing_idx] = np.log(missp)
     N_nm = sum(~missing_idx)
