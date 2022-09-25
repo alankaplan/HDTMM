@@ -107,7 +107,7 @@ def _loglike(dist_type, minv, maxv, data, params):
     missp = params[0]
     varp = params[1]
     N = len(data)
-    ll = np.empty(N) # invalid value encountered?
+    ll = np.empty(N)
     ll[:] = np.nan
     missing_idx = pandas.isnull(data)
     ll[missing_idx] = np.log(missp)
@@ -116,9 +116,14 @@ def _loglike(dist_type, minv, maxv, data, params):
         k = 1 - sum(varp.values())
         ll[~missing_idx] = [np.log(1 - missp) + np.log(varp.get(d0, k)) for d0 in data[~missing_idx]]
     elif dist_type == 'O':
-        pv = _quant_g(minv, maxv, varp[0], varp[1])
-        pv = [p0*N_nm + 1 for p0 in pv]
-        pv = np.array([p0/sum(pv) for p0 in pv])
+        pv = scipy.stats.norm(varp[0], np.sqrt(varp[1])).pdf(range(minv, maxv + 1))
+        pv = pv/np.sum(pv)
+        pv = pv*N_nm + 1
+        pv = pv/np.sum(pv)
+
+        #pv = _quant_g(minv, maxv, varp[0], varp[1])
+        #pv = [p0*N_nm + 1 for p0 in pv]
+        #pv = np.array([p0/sum(pv) for p0 in pv])
         ll[~missing_idx] = [np.log(1 - missp) + np.log(pv[d0 - minv]) for d0 in data[~missing_idx]]
     elif dist_type == 'R':
         ll[~missing_idx] = np.log(1 - missp) + scipy.stats.norm(varp[0], np.sqrt(varp[1])).logpdf(data[~missing_idx])
