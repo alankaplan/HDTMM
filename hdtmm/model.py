@@ -117,7 +117,10 @@ def _loglike(dist_type, minv, maxv, data, params):
         ll[~missing_idx] = [np.log(1 - missp) + np.log(varp.get(d0, k)) for d0 in data[~missing_idx]]
     elif dist_type == 'O':
         pv = scipy.stats.norm(varp[0], np.sqrt(varp[1])).pdf(range(minv, maxv + 1))
-        pv = pv/np.sum(pv)
+        if np.sum(pv) == 0:
+            pv[:] = 1./len(pv)
+        else:
+            pv = pv/np.sum(pv)
         pv = pv*N_nm + 1
         pv = pv/np.sum(pv)
 
