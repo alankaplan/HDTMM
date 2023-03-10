@@ -165,7 +165,9 @@ def _est_dist_params(dist_type, data, w):
         k = data_filled.unique()
         p_unob = 1/(2 + sum(w_filled))
         f_unob = p_unob/len(k)
-        pd = {k0: (sum(w_filled[data_filled == k0]) + 1/len(k))/(sum(w_filled) + 1) - f_unob for k0 in k}
+        x1 = {k0: (sum(w_filled[data_filled == k0]) + 1/len(k))/(sum(w_filled) + 1) - f_unob for k0 in k}
+        x2 = sum(x1.values())
+        pd = {i0:x1[i0]/x2 for i0 in x1}
         return [missing_p, pd]
     elif dist_type == 'O' or dist_type == 'R':
         if sum(w_filled) == 0: # need to smooth w
