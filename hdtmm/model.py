@@ -52,15 +52,15 @@ def _init_dist_params(dist_type, minv, maxv, M, data, prng):
         #return (3, [p, [b/a, a**2/b]])
         return (4, [p, [pz, b/a, a**2/b]])
     elif dist_type == 'I':
-        data1 = data[data != 0]
+        #data1 = data[data != 0]
         data1 = data1[data1 != 1]
 
         m0 = _logit(data1.min())
         m1 = _logit(data1.max())
-        pz = prng.random()/6
+        #pz = prng.random()/6
         po = prng.random()/6
         sm = 0.001
-        return (5, [p, [pz, po, prng.random()*(m1 - m0) + m0, sm + ((m1 - m0)/M)**2]])
+        return (4, [p, [po, prng.random()*(m1 - m0) + m0, sm + ((m1 - m0)/M)**2]])
 
 def _init_params(model_def, M, data, prng):
     var_names = list(model_def.keys())
@@ -118,13 +118,11 @@ def _sample(model_def, params, prng):
                 else:
                     s[v0] = prng.gamma(varp[1], varp[2])
             elif vt == 'I':
-                z = prng.choice([0, 1, 0.5], p=[varp[0], varp[1], 1 - varp[0] - varp[1]])
-                if z == 0:
-                    s[v0] = 0
-                elif z == 1:
+                z = prng.choice([1, 0.5], p=[varp[0], 1 - varp[0]])
+                if z == 1:
                     s[v0] = 1
                 else:
-                    s[v0] = _logistic(prng.normal(varp[2], np.sqrt(varp[3])))
+                    s[v0] = _logistic(prng.normal(varp[1], np.sqrt(varp[2])))
 
     return s
 
@@ -161,13 +159,14 @@ def _loglike(dist_type, minv, maxv, data, params):
         pos_idx = np.where(data > 0)[0]
         ll[pos_idx] = np.log(1 - missp) + scipy.stats.gamma(varp[1], loc=0, scale=varp[2]).logpdf(data[pos_idx])  # FIXME need log(1 - varp[0])?
     elif dist_type == 'I':
-        z_idx = np.where(data == 0)
+        #z_idx = np.where(data == 0)
         o_idx = np.where(data == 1)
-        ll[z_idx] = np.log(1 - missp) + np.log(varp[0])
+        #ll[z_idx] = np.log(1 - missp) + np.log(varp[0])
         ll[o_idx] = np.log(1 - missp) + np.log(varp[1])
-        idx = np.where((data > 0) & (data < 1))[0]
+        #idx = np.where((data > 0) & (data < 1))[0]
+        idx = np.where(data < 1)[0]
         data1 = data[idx].map(_logit)
-        ll[idx] = np.log(1 - missp) + np.log(1 - varp[0] - varp[1]) + scipy.stats.norm(varp[2], np.sqrt(varp[3])).logpdf(data1)
+        ll[idx] = np.log(1 - missp) + np.log(1 - varp[0]) + scipy.stats.norm(varp[1], np.sqrt(varp[2])).logpdf(data1)
 
     return ll
 
@@ -233,15 +232,15 @@ def _est_dist_params(dist_type, data, w):
             print('E')
         return [missing_p, [p_z, k, theta]]
     elif dist_type == 'I':
-        z_idx = np.where(data == 0)
+        #z_idx = np.where(data == 0)
         o_idx = np.where(data == 1)
-        idx = np.where((data > 0) & (data < 1))[0]
+        idx = np.where(data < 1)[0]
 
-        p_z = (np.sum(w[z_idx]) + 1)/(sum(w) + 1)
+        #p_z = (np.sum(w[z_idx]) + 1)/(sum(w) + 1)
         p_o = (np.sum(w[o_idx]) + 1)/(sum(w) + 1)
         p_1 = (np.sum(w[idx]) + 1)/(sum(w) + 1)
-        s = p_z + p_o + p_1
-        p_z = p_z/s
+        s = p_o + p_1
+        #p_z = p_z/s
         p_o =p_o/s
 
         if sum(w[idx]) == 0: # need to smooth w
@@ -252,7 +251,7 @@ def _est_dist_params(dist_type, data, w):
         #sm = (np.std(data1)/100)**2
         sm = 0.001
         v = sm + np.dot(w[idx], (data1 - mu)**2)/sum(w[idx])
-        return [missing_p, [p_z, p_o, mu, v]]
+        return [missing_p, [p_o, mu, v]]
 
 
 def _est_params(model_def, M, data, w):
