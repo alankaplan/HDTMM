@@ -7,6 +7,12 @@ import pickle
 import os.path
 import sys
 
+def _logit(x):
+    return np.log(x) - np.log(1 - x)
+
+def _logistic(x):
+    return 1/(1 + np.exp(-1*x))
+
 def _rand_prob_vec(n, prng):
     a = prng.random(n) + 0.001
     return a/sum(a)
@@ -33,6 +39,7 @@ def _init_dist_params(dist_type, minv, maxv, M, data, prng):
     elif dist_type == 'O':
         return (3, [p, [prng.random()*(maxv - minv) + minv, ((maxv - minv)/M/3)**2]])
     elif dist_type == 'R':
+        #ep = np.abs(0.01*data.min())
         m0 = data.min()
         m1 = data.max()
         return (3, [p, [prng.random()*(m1 - m0) + m0, ((m1 - m0)/M)**2]])
@@ -44,6 +51,16 @@ def _init_dist_params(dist_type, minv, maxv, M, data, prng):
         pz = prng.random()/4
         #return (3, [p, [b/a, a**2/b]])
         return (4, [p, [pz, b/a, a**2/b]])
+    elif dist_type == 'I':
+        data1 = data[data != 0]
+        data1 = data1[data1 != 1]
+
+        m0 = _logit(data1.min())
+        m1 = _logit(data1.max())
+        pz = prng.random()/6
+        po = prng.random()/6
+        sm = 0.001
+        return (5, [p, [pz, po, prng.random()*(m1 - m0) + m0, sm + ((m1 - m0)/M)**2]])
 
 def _init_params(model_def, M, data, prng):
     var_names = list(model_def.keys())
@@ -100,6 +117,14 @@ def _sample(model_def, params, prng):
                     s[v0] = 0
                 else:
                     s[v0] = prng.gamma(varp[1], varp[2])
+            elif vt == 'I':
+                z = prng.choice([0, 1, 0.5], p=[varp[0], varp[1], 1 - varp[0] - varp[1]])
+                if z == 0:
+                    s[v0] = 0
+                elif z == 1:
+                    s[v0] = 1
+                else:
+                    s[v0] = _logistic(prng.normal(varp[2], np.sqrt(varp[3])))
 
     return s
 
@@ -132,9 +157,17 @@ def _loglike(dist_type, minv, maxv, data, params):
         ll[~missing_idx] = np.log(1 - missp) + scipy.stats.norm(varp[0], np.sqrt(varp[1])).logpdf(data[~missing_idx])
     elif dist_type == 'PR':
         z_idx = np.where(data == 0)
-        ll[z_idx] = np.log(1 - missp) + len(z_idx)*np.log(varp[0])
+        ll[z_idx] = np.log(1 - missp) + len(z_idx)*np.log(varp[0])  # FIXME need len?
         pos_idx = np.where(data > 0)[0]
-        ll[pos_idx] = np.log(1 - missp) + scipy.stats.gamma(varp[1], loc=0, scale=varp[2]).logpdf(data[pos_idx])
+        ll[pos_idx] = np.log(1 - missp) + scipy.stats.gamma(varp[1], loc=0, scale=varp[2]).logpdf(data[pos_idx])  # FIXME need log(1 - varp[0])?
+    elif dist_type == 'I':
+        z_idx = np.where(data == 0)
+        o_idx = np.where(data == 1)
+        ll[z_idx] = np.log(1 - missp) + np.log(varp[0])
+        ll[o_idx] = np.log(1 - missp) + np.log(varp[1])
+        idx = np.where((data > 0) & (data < 1))[0]
+        data1 = data[idx].map(_logit)
+        ll[idx] = np.log(1 - missp) + np.log(1 - varp[0] - varp[1]) + scipy.stats.norm(varp[2], np.sqrt(varp[3])).logpdf(data1)
 
     return ll
 
@@ -179,7 +212,7 @@ def _est_dist_params(dist_type, data, w):
         return [missing_p, [mu, v]]
     elif dist_type == 'PR':
         z_idx = np.where(data == 0)
-        p_z = (np.sum(w[z_idx]) + 1)/(sum(w) + 1)
+        p_z = (np.sum(w[z_idx]) + 1)/(sum(w) + 1)   # FIXME normalize in case p_z > 1
         pos_idx = np.where(data > 0)[0]
         s = np.log(np.dot(w[pos_idx], data[pos_idx])/sum(w[pos_idx])) - np.dot(w[pos_idx], np.log(data[pos_idx]))/sum(w[pos_idx])
         if s == 0:
@@ -197,6 +230,28 @@ def _est_dist_params(dist_type, data, w):
         if theta == 0:
             print('E')
         return [missing_p, [p_z, k, theta]]
+    elif dist_type == 'I':
+        z_idx = np.where(data == 0)
+        o_idx = np.where(data == 1)
+        idx = np.where((data > 0) & (data < 1))[0]
+
+        p_z = (np.sum(w[z_idx]) + 1)/(sum(w) + 1)
+        p_o = (np.sum(w[o_idx]) + 1)/(sum(w) + 1)
+        p_1 = (np.sum(w[idx]) + 1)/(sum(w) + 1)
+        s = p_z + p_o + p_1
+        p_z = p_z/s
+        p_o =p_o/s
+
+        if sum(w[idx]) == 0: # need to smooth w
+            print('A-I')
+
+        data1 = data[idx].map(_logit)
+        mu = np.dot(w[idx], data1)/sum(w[idx])
+        #sm = (np.std(data1)/100)**2
+        sm = 0.001
+        v = sm + np.dot(w[idx], (data1 - mu)**2)/sum(w[idx])
+        return [missing_p, [p_z, p_o, mu, v]]
+
 
 def _est_params(model_def, M, data, w):
     var_names = list(model_def.keys())
@@ -251,7 +306,7 @@ class hdtmm:
         # model_def is a dictionary
         #   var_name: [type, min, max, direction]
         #
-        #      type: one of 'C', 'O', 'R', 'PR'
+        #      type: one of 'C', 'O', 'R', 'PR', 'I'
         #      min: minimum value or None
         #      max: maximum value of None
         #      direction: True for bad --> good
@@ -352,6 +407,12 @@ class hdtmm:
             if ll > ll_best:
                 ll_best = ll
                 self.params_best = self.params
+            else:
+                print('* ' + str(ll_best/ll_n))
+                #vtest = list(self.params[1].keys())[0]
+                #print(self.params[0])
+                #print(self.params[1][vtest])
+                #print(self.params[2][vtest])
             if verbose:
                 sys.stdout.write('Iteration %i: %f, %f\n'%(i0, ll/ll_n, cr))
                 sys.stdout.flush()
