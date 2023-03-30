@@ -53,7 +53,7 @@ def _init_dist_params(dist_type, minv, maxv, M, data, prng):
         return (4, [p, [pz, b/a, a**2/b]])
     elif dist_type == 'I':
         #data1 = data[data != 0]
-        data1 = data1[data1 != 1]
+        data1 = data[data != 1]
 
         m0 = _logit(data1.min())
         m1 = _logit(data1.max())
@@ -162,7 +162,7 @@ def _loglike(dist_type, minv, maxv, data, params):
         #z_idx = np.where(data == 0)
         o_idx = np.where(data == 1)
         #ll[z_idx] = np.log(1 - missp) + np.log(varp[0])
-        ll[o_idx] = np.log(1 - missp) + np.log(varp[1])
+        ll[o_idx] = np.log(1 - missp) + np.log(varp[0])
         #idx = np.where((data > 0) & (data < 1))[0]
         idx = np.where(data < 1)[0]
         data1 = data[idx].map(_logit)
@@ -241,7 +241,7 @@ def _est_dist_params(dist_type, data, w):
         p_1 = (np.sum(w[idx]) + 1)/(sum(w) + 1)
         s = p_o + p_1
         #p_z = p_z/s
-        p_o =p_o/s
+        p_o = p_o/s
 
         if sum(w[idx]) == 0: # need to smooth w
             print('A-I')
