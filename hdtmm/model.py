@@ -39,7 +39,6 @@ def _init_dist_params(dist_type, minv, maxv, M, data, prng):
     elif dist_type == 'O':
         return (3, [p, [prng.random()*(maxv - minv) + minv, ((maxv - minv)/M/3)**2]])
     elif dist_type == 'R':
-        #ep = np.abs(0.01*data.min())
         m0 = data.min()
         m1 = data.max()
         return (3, [p, [prng.random()*(m1 - m0) + m0, ((m1 - m0)/M)**2]])
@@ -49,15 +48,11 @@ def _init_dist_params(dist_type, minv, maxv, M, data, prng):
         a = prng.random()*(m1 - m0) + m0
         b = ((m1 - m0)/M)**2
         pz = prng.random()/4
-        #return (3, [p, [b/a, a**2/b]])
         return (4, [p, [pz, b/a, a**2/b]])
     elif dist_type == 'I':
-        #data1 = data[data != 0]
         data1 = data[data != 1]
-
         m0 = _logit(data1.min())
         m1 = _logit(data1.max())
-        #pz = prng.random()/6
         po = prng.random()/6
         sm = 0.001
         return (4, [p, [po, prng.random()*(m1 - m0) + m0, sm + ((m1 - m0)/M)**2]])
@@ -147,23 +142,17 @@ def _loglike(dist_type, minv, maxv, data, params):
         pv = pv*N_nm + 1
         pv = pv/np.sum(pv)
 
-        #pv = _quant_g(minv, maxv, varp[0], varp[1])
-        #pv = [p0*N_nm + 1 for p0 in pv]
-        #pv = np.array([p0/sum(pv) for p0 in pv])
         ll[~missing_idx] = [np.log(1 - missp) + np.log(pv[d0 - minv]) for d0 in data[~missing_idx]]
     elif dist_type == 'R':
         ll[~missing_idx] = np.log(1 - missp) + scipy.stats.norm(varp[0], np.sqrt(varp[1])).logpdf(data[~missing_idx])
     elif dist_type == 'PR':
         z_idx = np.where(data == 0)
-        ll[z_idx] = np.log(1 - missp) + len(z_idx)*np.log(varp[0])  # FIXME need len?
+        ll[z_idx] = np.log(1 - missp) + np.log(varp[0])
         pos_idx = np.where(data > 0)[0]
-        ll[pos_idx] = np.log(1 - missp) + scipy.stats.gamma(varp[1], loc=0, scale=varp[2]).logpdf(data[pos_idx])  # FIXME need log(1 - varp[0])?
+        ll[pos_idx] = np.log(1 - missp) + np.log(1 - varp[0]) + scipy.stats.gamma(varp[1], loc=0, scale=varp[2]).logpdf(data[pos_idx])
     elif dist_type == 'I':
-        #z_idx = np.where(data == 0)
         o_idx = np.where(data == 1)
-        #ll[z_idx] = np.log(1 - missp) + np.log(varp[0])
         ll[o_idx] = np.log(1 - missp) + np.log(varp[0])
-        #idx = np.where((data > 0) & (data < 1))[0]
         idx = np.where(data < 1)[0]
         data1 = data[idx].map(_logit)
         ll[idx] = np.log(1 - missp) + np.log(1 - varp[0]) + scipy.stats.norm(varp[1], np.sqrt(varp[2])).logpdf(data1)
@@ -202,18 +191,17 @@ def _est_dist_params(dist_type, data, w):
         pd = {i0:x1[i0]/x2 for i0 in x1}
         return [missing_p, pd]
     elif dist_type == 'O' or dist_type == 'R':
-        if sum(w_filled) == 0: # need to smooth w
+        if sum(w_filled) == 0:
             print('A')
         mu = np.dot(w_filled, data_filled)/sum(w_filled)
         sm = (np.std(data)/100)**2
-        #sm = 0
         v = sm + np.dot(w_filled, (data_filled - mu)**2)/sum(w_filled)
         if v == 0:
             print('B')
         return [missing_p, [mu, v]]
     elif dist_type == 'PR':
         z_idx = np.where(data == 0)
-        p_z = (np.sum(w[z_idx]) + 1)/(sum(w) + 1)   # FIXME normalize in case p_z > 1
+        p_z = (np.sum(w[z_idx]) + 1)/(sum(w) + 1)
         pos_idx = np.where(data > 0)[0]
         s = np.log(np.dot(w[pos_idx], data[pos_idx])/sum(w[pos_idx])) - np.dot(w[pos_idx], np.log(data[pos_idx]))/sum(w[pos_idx])
         if s == 0:
@@ -224,7 +212,6 @@ def _est_dist_params(dist_type, data, w):
             theta = sm/mu
             return [missing_p, [p_z, k, theta]]
         k = (3 - s + np.sqrt((s - 3)**2 + 14*s))/(12*s)
-        #theta = np.dot(w_filled, data_filled)/sum(w_filled)/k
         theta = np.dot(w[pos_idx], data[pos_idx])/sum(w[pos_idx])/k
         if k == 0:
             print('D')
@@ -232,23 +219,19 @@ def _est_dist_params(dist_type, data, w):
             print('E')
         return [missing_p, [p_z, k, theta]]
     elif dist_type == 'I':
-        #z_idx = np.where(data == 0)
         o_idx = np.where(data == 1)
         idx = np.where(data < 1)[0]
 
-        #p_z = (np.sum(w[z_idx]) + 1)/(sum(w) + 1)
         p_o = (np.sum(w[o_idx]) + 1)/(sum(w) + 1)
         p_1 = (np.sum(w[idx]) + 1)/(sum(w) + 1)
         s = p_o + p_1
-        #p_z = p_z/s
         p_o = p_o/s
 
-        if sum(w[idx]) == 0: # need to smooth w
+        if sum(w[idx]) == 0:
             print('A-I')
 
         data1 = data[idx].map(_logit)
         mu = np.dot(w[idx], data1)/sum(w[idx])
-        #sm = (np.std(data1)/100)**2
         sm = 0.001
         v = sm + np.dot(w[idx], (data1 - mu)**2)/sum(w[idx])
         return [missing_p, [p_o, mu, v]]
@@ -369,7 +352,6 @@ class hdtmm:
         #
 
         N = len(data)
-        #ll_n = np.log(N) + np.log(len(self.model_def))
         ll_n = N*len(self.model_def)
         
         if chkpnt is not None:
@@ -410,10 +392,6 @@ class hdtmm:
                 self.params_best = self.params
             else:
                 print('* ' + str(ll_best/ll_n))
-                #vtest = list(self.params[1].keys())[0]
-                #print(self.params[0])
-                #print(self.params[1][vtest])
-                #print(self.params[2][vtest])
             if verbose:
                 sys.stdout.write('Iteration %i: %f, %f\n'%(i0, ll/ll_n, cr))
                 sys.stdout.flush()
