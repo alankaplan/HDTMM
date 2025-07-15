@@ -30,6 +30,28 @@ class HDTMM:
         for var, (DistClass, *_rest) in self.model_def.items():
             self.components[var] = DistClass.initialize_components(data[var], self.M, rng)
 
+    def count_params(self):
+        """
+        Computes total free parameters:
+          (M−1) for the mixing weights π, plus
+          for each component and each variable, that dist's num_params.
+        """
+        # M−1 free weights (last one determined by summation-to-1)
+        total = self.M - 1  
+
+        # self.components is a dict: var_name -> list of length M of dist‐objects
+        for varname, comp_list in self.components.items():
+            for dist in comp_list:
+                total += dist.num_params
+
+        # stash on the object if you like
+        self.num_params = total  
+        return total
+
+    @property
+    def num_params(self):
+        return self.count_params()
+
     def e_step(self, data: pd.DataFrame) -> np.ndarray:
         """
         E-step: compute responsibilities R of shape (N, M).

@@ -48,6 +48,11 @@ class CategoricalDist(Distribution):
         self.missp = missp
         self.probs = probs  # category -> P(category | observed)
 
+    @property
+    def num_params(self):
+        # 1 for missp, plus (|categories| - 1) free probs
+        return 1 + (len(self.probs) - 1)
+
     @classmethod
     def initialize_components(
         cls, data: pd.Series, M: int, rng: np.random.RandomState
@@ -114,6 +119,11 @@ class OrderedDist(Distribution):
         self.maxv = maxv
         self.mu = mu
         self.var = var
+    
+    @property
+    def num_params(self):
+        # missp, mu, var
+        return 3
 
     @classmethod
     def initialize_components(
@@ -179,6 +189,11 @@ class RealDist(Distribution):
         self.missp = missp
         self.mu = mu
         self.var = var
+    
+    @property
+    def num_params(self):
+        # missp, mu, var
+        return 3
 
     @classmethod
     def initialize_components(
@@ -240,6 +255,11 @@ class ZeroInflatedGammaDist(Distribution):
         self.p_zero = p_zero
         self.shape = shape   # k
         self.scale = scale   # θ
+    
+    @property
+    def num_params(self):
+        # missp, p_zero, shape, scale
+        return 4
 
     @classmethod
     def initialize_components(
