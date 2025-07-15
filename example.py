@@ -58,6 +58,8 @@ model.components = {
     'var4': var4_comps,
 }
 
+print("Total free parameters:", model.num_params)
+
 
 # 3) Sample data
 print("Sampling data …")

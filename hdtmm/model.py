@@ -44,8 +44,6 @@ class HDTMM:
             for dist in comp_list:
                 total += dist.num_params
 
-        # stash on the object if you like
-        self.num_params = total  
         return total
 
     @property
