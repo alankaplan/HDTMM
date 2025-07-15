@@ -29,7 +29,7 @@ params = [[0.7, 0.2, 0.1],
            'var3': [0.1, [4, 9]],
            'var4': [0.1, [30, 100]]}]
 
-model = hdtmm.model.hdtmm(model_def, 3)
+model = hdtmm.model.HDTMM(model_def, 3)
 model.num_params = 3*(2 + 4 + 3 + 3)
 model.params = params
 
@@ -37,13 +37,13 @@ model.params = params
 
 sys.stdout.write('Sampling data ...\n')
 sys.stdout.flush()
-data = model.sample(10000, randstate=1)
+data = model.sample(10000, seed=1)
 print(data)
 
 # Estimate a model from the data and compare parameters to the ground truth
 
-model_est = hdtmm.model.hdtmm(model_def, 3)
-model_est.estimate(data, verbose=True, th=1e-6, randstate=1)
+model_est = hdtmm.model.HDTMM(model_def, 3)
+model_est.fit(data, verbose=True, tol=1e-6, seed=1)
 params_est = model_est.params
 
 
