@@ -22,6 +22,10 @@ class HDTMM:
         self.initial_pi: np.ndarray = None
         self.components: Dict[str, list] = {}
 
+        # placeholders for final fit metrics
+        self.ll_: float = None  # final log-likelihood
+        self.bic_: float = None # final BIC
+
     def init_params(self, data: pd.DataFrame, seed: int = None) -> None:
         rng = np.random.RandomState(seed)
         # random mixture weights
@@ -116,6 +120,14 @@ class HDTMM:
             prev_pi = self.initial_pi.copy()
         if verbose:
             print(f"converged after {it+1} iterations")
+
+        # - after convergence compute & store final LL and BIC -
+        self.ll_ = self.log_likelihood(data)
+        N = len(data)
+        # BIC = k*ln(N) - 2*LL  (k = self.num_params)
+        self.bic_ = self.num_params * np.log(N) - 2 * self.ll_
+        if verbose:
+            print(f"Final LL={self.ll_:.3f}, BIC={self.bic_:.3f}")
 
     def sample(self, N: int, seed: int = None) -> pd.DataFrame:
         """
