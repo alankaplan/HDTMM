@@ -192,3 +192,49 @@ Kaplan, Alan D., Qi Cheng, Kadri Aditya Mohan, Lindsay D. Nelson, Sonia Jain, Ha
 This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details
 
 LLNL-CODE-861864
+
+## o4-mini-high
+### hdtmm
+
+Hidden Dirichlet Transition Mixture Model
+
+#### Installation
+```bash
+pip install -e .
+```
+#### Quick Start
+```python
+import pandas as pd
+from hdtmm.model import HDTMM
+from hdtmm.distributions import (
+    CategoricalDist,
+    OrderedDist,
+    RealDist,
+    ZeroInflatedGammaDist,
+    InflatedLogisticDist,
+)
+
+# 1) define your model schema
+model_def = {
+    "cat_var":      (CategoricalDist,        None, None, None),
+    "ord_var":      (OrderedDist,             0,    10,  None),
+    "real_var":     (RealDist,              None, None, None),
+    "count_zero":   (ZeroInflatedGammaDist,   0,    None, None),
+    "frac_var":     (InflatedLogisticDist,   0,    1,    None),
+}
+
+# 2) load or simulate data
+df = pd.read_csv("my_data.csv")
+
+# 3) fit
+h = HDTMM(model_def, M=3)
+h.fit(df, tol=1e-4, max_iter=200, verbose=True)
+
+# 4) inspect
+print("loglik:", h.log_likelihood(df))
+print("mixture π:", h.initial_pi)
+
+# 5) sample
+sim = h.sample(1000)
+```
+
