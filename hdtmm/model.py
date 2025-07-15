@@ -499,7 +499,6 @@ class hdtmm:
         initial = self.params[0]
         P = np.moveaxis(P, 1, -1)       # N x V x M   
         P_orig = P
-        #P_indiv = P + np.log(initial)
 
         P1 = np.sum(P, axis=1)          # N x M
         P1 = P1 + np.log(initial)
@@ -507,14 +506,9 @@ class hdtmm:
         P_full = P1/np.sum(P1, axis=1)[:, None]
 
         var_names = list(self.model_def.keys())
-        #KL_initial = P_full*(np.log(P_full) - np.log(initial))    # N x M
         KL_initial = _plogp(P_full) - _plogp(P_full, np.array(initial))
         KL_initial = np.sum(KL_initial, axis=1)
         KL_initial = np.mean(KL_initial)
-
-        #v = var_names[np.argmin(P1_KL)]
-        #var_list.append(v)
-
 
         var_idx = None
         var_list = []
@@ -522,12 +516,8 @@ class hdtmm:
         for i0 in range(num):
             if var_idx is not None:
                 P = P + P_orig[:, np.newaxis, var_idx, :]
-            #if var_list is not None:
-            #    P1 = self.shapeP(var_list, P)
             P1 = P + np.log(initial)    # N x V x M
-            #P1 = P1 - _logsumexp(P1)
             P1 = P1 - scipy.special.logsumexp(P1, axis=2)[:, :, None]
-            #KL = P_full[:, None, :]*(np.log(P_full[:, None, :]) - P1)      # N x V x M
             KL = _plogp(P_full[:, None, :]) - P_full[:, None, :]*P1
             KL = np.sum(KL, axis=2)
             KL = np.mean(KL, axis=0)
