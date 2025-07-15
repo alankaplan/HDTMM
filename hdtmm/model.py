@@ -101,7 +101,6 @@ class HDTMM:
         """
         Draw N samples from the current mixture.
         """
-        breakpoint()
         rng = np.random.RandomState(seed)
         out = {var: [] for var in self.components}
         for _ in range(N):

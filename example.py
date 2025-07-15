@@ -1,87 +1,115 @@
-import hdtmm.model
+#!/usr/bin/env python3
 import numpy as np
-import sys
 
-# Create ground-truth model
-#   3 components
-#   4 variables
-#       1 categorical
-#       1 PR (zero-inflated gamma)
-#       1 ordinal
-#       1 R (gaussian)
+from hdtmm.model import HDTMM
+from hdtmm.distributions import (
+    CategoricalDist,
+    ZeroInflatedGammaDist,
+    OrderedDist,
+    RealDist
+)
 
-model_def = {'var1': ['C', None, None, None],
-             'var2': ['PR', None, None, False],
-             'var3': ['O', 1, 8, True],
-             'var4': ['R', None, None, False]}
+# 1) Define the same model schema
+model_def = {
+    'var1': (CategoricalDist,        None, None, None),
+    'var2': (ZeroInflatedGammaDist,  None, None, None),
+    'var3': (OrderedDist,             1,    8,    None),
+    'var4': (RealDist,               None, None, None),
+}
 
-params = [[0.7, 0.2, 0.1],
-          {'var1': [0.1, {'A': 0.1, 'B': 0.9}],
-           'var2': [0.1, [0.2, 2, 2]],
-           'var3': [0.1, [3, 1]],
-           'var4': [0.1, [10, 9]]},
-          {'var1': [0.2, {'A': 0.9, 'B': 0.1}],
-           'var2': [0.2, [0.1, 5, 1]],
-           'var3': [0.2, [6, 1]],
-           'var4': [0.2, [20, 9]]},
-          {'var1': [0.1, {'A': 0.5, 'B': 0.5}],
-           'var2': [0.1, [0.2, 1, 2]],
-           'var3': [0.1, [4, 9]],
-           'var4': [0.1, [30, 100]]}]
+# 2) Build ground‐truth HDTMM and manually assign π and components
 
-model = hdtmm.model.HDTMM(model_def, 3)
-model.num_params = 3*(2 + 4 + 3 + 3)
-model.params = params
+pi_true = np.array([0.7, 0.2, 0.1])
 
-# Sample data from the model
+# var1: CategoricalDist(missp, probs)
+var1_comps = [
+    CategoricalDist(missp=0.1, probs={'A': 0.1, 'B': 0.9}),
+    CategoricalDist(missp=0.2, probs={'A': 0.9, 'B': 0.1}),
+    CategoricalDist(missp=0.1, probs={'A': 0.5, 'B': 0.5}),
+]
 
-sys.stdout.write('Sampling data ...\n')
-sys.stdout.flush()
-data = model.sample(10000, seed=1)
-print(data)
+# var2: ZeroInflatedGammaDist(missp, p_zero, shape, scale)
+var2_comps = [
+    ZeroInflatedGammaDist(missp=0.1, p_zero=0.2, shape=2, scale=2),
+    ZeroInflatedGammaDist(missp=0.2, p_zero=0.1, shape=5, scale=1),
+    ZeroInflatedGammaDist(missp=0.1, p_zero=0.2, shape=1, scale=2),
+]
 
-# Estimate a model from the data and compare parameters to the ground truth
+# var3: OrderedDist(missp, mu, var, minv, maxv)
+var3_comps = [
+    OrderedDist(missp=0.1, mu=3, var=1,  minv=1, maxv=8),
+    OrderedDist(missp=0.2, mu=6, var=1,  minv=1, maxv=8),
+    OrderedDist(missp=0.1, mu=4, var=9,  minv=1, maxv=8),
+]
 
-model_est = hdtmm.model.HDTMM(model_def, 3)
-model_est.fit(data, verbose=True, tol=1e-6, seed=1)
-params_est = model_est.params
+# var4: RealDist(missp, mu, var)
+var4_comps = [
+    RealDist(missp=0.1, mu=10, var=9),
+    RealDist(missp=0.2, mu=20, var=9),
+    RealDist(missp=0.1, mu=30, var=100),
+]
 
-
-idx = [-1, -1, -1]
-idx[0] = np.argmin([np.abs(params[0][0] - i0) for i0 in params_est[0]])
-idx[1] = np.argmin([np.abs(params[0][1] - i0) for i0 in params_est[0]])
-idx[2] = np.argmin([np.abs(params[0][2] - i0) for i0 in params_est[0]])
-
-sys.stdout.write('\n\n')
-sys.stdout.write('            Truth      |   Estimated   \n')
-sys.stdout.write('---------------------------------------\n')
-sys.stdout.write('Pr(comp 1)  %.03f      | %.03f    \n'%(params[0][0], params_est[0][idx[0]]))
-sys.stdout.write('Pr(comp 2)  %.03f      | %.03f    \n'%(params[0][1], params_est[0][idx[1]]))
-sys.stdout.write('Pr(comp 3)  %.03f      | %.03f    \n'%(params[0][2], params_est[0][idx[2]]))
-
-for c0 in range(1, 4):
-    sys.stdout.write('\nComponent #%i\n'%c0)
-    for v0 in params[c0]:
-        p_t = params[c0][v0]
-        p_e = params_est[1 + idx[c0 - 1]][v0]
-
-        sys.stdout.write('  %s\n'%v0)
-        sys.stdout.write('   p(missing)   %.03f  | %.03f\n'%(p_t[0], p_e[0]))
-        if v0 == 'var1':
-            for x0 in params[c0][v0][1]:
-                sys.stdout.write('      %s         %.03f  | %.03f\n'%(x0, p_t[1][x0], p_e[1][x0]))
-        if v0 == 'var2':
-            sys.stdout.write('   Pr(zero)     %.03f  | %.03f\n'%(p_t[1][0], p_e[1][0]))
-            sys.stdout.write('   k            %.03f  | %.03f\n'%(p_t[1][1], p_e[1][1]))
-            sys.stdout.write('   theta        %.03f  | %.03f\n'%(p_t[1][2], p_e[1][2]))
-        if v0 == 'var3':
-            sys.stdout.write('   mu           %.03f  | %.03f\n'%(p_t[1][0], p_e[1][0]))
-            sys.stdout.write('   sigma^2      %.03f  | %.03f\n'%(p_t[1][1], p_e[1][1]))
-        if v0 == 'var4':
-            sys.stdout.write('   mu          %.03f  | %.03f\n'%(p_t[1][0], p_e[1][0]))
-            sys.stdout.write('   sigma^2     %.03f | %.03f\n'%(p_t[1][1], p_e[1][1]))
-            
-            
+model = HDTMM(model_def, M=3)
+model.initial_pi = pi_true
+model.components = {
+    'var1': var1_comps,
+    'var2': var2_comps,
+    'var3': var3_comps,
+    'var4': var4_comps,
+}
 
 
+# 3) Sample data
+print("Sampling data …")
+data = model.sample(10_000, seed=1)
+print(data.head())
 
+
+# 4) Fit a fresh HDTMM
+print("\nEstimating model from data …")
+model_est = HDTMM(model_def, M=3)
+model_est.fit(data, tol=1e-6, max_iter=500, verbose=True, seed=1)
+
+
+# 5) Compare π
+print("\nMixing weights (π):")
+print("  True:", pi_true)
+print("  Est :", model_est.initial_pi)
+
+
+# 6) Align components by nearest π
+mapping = [
+    int(np.argmin(np.abs(model_est.initial_pi - pi_true[i])))
+    for i in range(3)
+]
+
+
+# 7) Detailed parameter comparison
+print("\nComponent‐wise parameter comparison:")
+for i_true, i_est in enumerate(mapping):
+    print(f"\n--- Component #{i_true+1} ---")
+    print(f" π   true {pi_true[i_true]:.3f} | est {model_est.initial_pi[i_est]:.3f}")
+
+    for var in ['var1', 'var2', 'var3', 'var4']:
+        gt = model.components[var][i_true]
+        es = model_est.components[var][i_est]
+
+        print(f"\n {var}:")
+        print(f"   missp  true {gt.missp:.3f} | est {es.missp:.3f}")
+
+        if var == 'var1':
+            for cat in sorted(gt.probs):
+                print(f"   Pr({cat})  true {gt.probs[cat]:.3f} | est {es.probs.get(cat,0):.3f}")
+
+        elif var == 'var2':
+            print(f"   p_zero true {gt.p_zero:.3f} | est {es.p_zero:.3f}")
+            print(f"   shape  true {gt.shape:.3f} | est {es.shape:.3f}")
+            print(f"   scale  true {gt.scale:.3f} | est {es.scale:.3f}")
+
+        elif var == 'var3':
+            print(f"   μ      true {gt.mu:.3f} | est {es.mu:.3f}")
+            print(f"   var    true {gt.var:.3f} | est {es.var:.3f}")
+
+        elif var == 'var4':
+            print(f"   μ      true {gt.mu:.3f} | est {es.mu:.3f}")
+            print(f"   var    true {gt.var:.3f} | est {es.var:.3f}")
