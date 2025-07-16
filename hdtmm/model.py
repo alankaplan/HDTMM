@@ -212,90 +212,44 @@ class HDTMM:
 
         return pd.DataFrame(out, index=data.index)
 
-    def varSub(
+
+    def kl_posterior_split(
         self,
         data: pd.DataFrame,
-        P: np.ndarray = None,
-        num: int = None
-    ) -> Tuple[List[str], List[float]]:
+        eps: float = 1e-12
+    ) -> Dict[str, float]:
         """
-        Selects `num` variables in order of how much they reduce
-        cluster‐assignment uncertainty (via KL‐divergence).
+        For each variable, compute the average KL divergence between
+          P_i(z)   = p(z | all variables for sample i)
+        and
+          Q_i^var(z) = p(z | only that variable for sample i)
 
         Returns
         -------
-        var_list : list of selected variable‐names (length = num)
-        KL_list  : list of KL reductions (in bits) in that same order
+        kl_per_var : dict
+            variable name -> avg_i [ KL( P_i || Q_i^var ) ]
         """
-        var_names = list(self.model_def.keys())
-        N = len(data)
-        M = self.M
-        V = len(var_names)
+        # 1) Compute the full-data responsibilities (N, M)
+        R_full = self.e_step(data)  
+        N, M = R_full.shape
 
-        # 1) Build the N × M × V tensor of per‐var/component log‐likes
-        if P is None:
-            mats = []
-            for var in var_names:
-                comps = self.components[var]
-                # each comp.loglike → (N,)
-                mat = np.vstack([comp.loglike(data[var]) for comp in comps]).T  # (N, M)
-                mats.append(mat[..., None])  # (N, M, 1)
-            P = np.concatenate(mats, axis=2)    # (N, M, V)
+        kl_per_var: Dict[str, float] = {}
 
-        # 2) sanitize num
-        if num is None or num > V:
-            num = V
+        # clip to avoid log(0)
+        P = np.clip(R_full, eps, 1.0)
 
-        # 3) Move to shape (N, V, M) for easier indexing
-        P = np.moveaxis(P, 1, -1)  # now (N, V, M)
-        P_orig = P.copy()
+        for var in self.components:
+            # 2) Compute single-variable responsibilities (N, M)
+            R_var = self.conditional_posterior(data, given=[var])
+            Q = np.clip(R_var, eps, 1.0)
 
-        # 4) Full‐data posterior p(z|x_all) = softmax_over_M( sum_over_V P + log π )
-        logπ = np.log(self.initial_pi)  # (1,1,M)
-        joint = np.sum(P, axis=1)
-        joint = joint + logπ[None, :]     # (N, M)
-        joint = joint.squeeze()                         # (N, M)
-        post = np.exp(joint - logsumexp(joint, axis=1)[:, None])
-        # post = p(z|x_all), shape = (N, M)
+            # 3) per-sample KL: sum_m P[i,m] * (log P[i,m] - log Q[i,m])
+            kl_i = np.sum(P * (np.log(P) - np.log(Q)), axis=1)
 
-        # 5) Baseline KL between post and π
-        KL_base = np.sum(post * (np.log(post) - logπ.squeeze()[None, :]), axis=1)
-        KL_base = KL_base.mean()
+            # 4) average across samples
+            kl_per_var[var] = np.log2(np.exp(1))*float(np.mean(kl_i))
 
-        selected = []
-        KL_list = []
-        used_idx = set()
-        # We'll accumulate contributions of already‐picked vars in P_accum
-        P_accum = np.zeros_like(P)  # (N,V,M)
-
-        for _ in range(num):
-            # add already‐selected vars back into P_accum
-            for vidx in used_idx:
-                P_accum[:, vidx, :] = P_orig[:, vidx, :]
-
-            # 6) Compute conditional log‐probs for each (var,component)
-            #    shape = (N, V, M)
-            cond = P_accum + logπ
-            cond = cond - logsumexp(cond, axis=2)[..., None]
-
-            # 7) compute KL_z = E_post[ log post − cond ]  → shape (N, V)
-            #    post[:,None,:] broadcast to (N,V,M)
-            KL_n_v = np.sum(
-                post[:, None, :] * (np.log(post)[:, None, :] - cond),
-                axis=2
-            )  # (N, V)
-            KL_v = np.mean(KL_n_v, axis=0)  # (V,)
-
-            # pick the var with largest KL not in used_idx
-            for vidx in np.argsort(-KL_v):
-                if vidx not in used_idx:
-                    used_idx.add(vidx)
-                    selected.append(var_names[vidx])
-                    # convert from nats → bits
-                    KL_list.append(KL_v[vidx] / np.log(2))
-                    break
-
-        return selected, KL_list
+        return kl_per_var
 
     def save(self, path: str) -> None:
         """Pickle the model state to disk."""

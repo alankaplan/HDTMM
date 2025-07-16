@@ -116,11 +116,15 @@ for i_true, i_est in enumerate(mapping):
             print(f"   μ      true {gt.mu:.3f} | est {es.mu:.3f}")
             print(f"   var    true {gt.var:.3f} | est {es.var:.3f}")
 
-(selected, KL_list) = model_est.varSub(data)
-print('Variable importance order')
-print(selected)
-print('KL metric')
-print(KL_list)
+#(selected, KL_list) = model_est.varSub(data)
+#print('Variable importance order')
+#print(selected)
+#print('KL metric')
+#print(KL_list)
+
+kl = model_est.kl_posterior_split(data=data)
+print('kl split')
+print(kl)
 
 print("Sampling data …")
 data_pred = model.sample(10_000, seed=1)
