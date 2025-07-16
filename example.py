@@ -115,3 +115,9 @@ for i_true, i_est in enumerate(mapping):
         elif var == 'var4':
             print(f"   μ      true {gt.mu:.3f} | est {es.mu:.3f}")
             print(f"   var    true {gt.var:.3f} | est {es.var:.3f}")
+
+(selected, KL_list) = model_est.varSub(data)
+print('Variable importance order')
+print(selected)
+print('KL metric')
+print(KL_list)
