@@ -121,3 +121,17 @@ print('Variable importance order')
 print(selected)
 print('KL metric')
 print(KL_list)
+
+print("Sampling data …")
+data_pred = model.sample(10_000, seed=1)
+pred = model_est.conditional_predict(data=data_pred, given=['var1', 'var2', 'var3'])
+print(pred)
+
+err = np.mean(np.abs(data_pred['var4'] - pred['var4']))
+popavg = np.mean(data['var4'])
+err_baseline = np.mean(np.abs(data_pred['var4'] - popavg))
+
+print('baseline error:')
+print(err_baseline)
+print('model error:')
+print(err)

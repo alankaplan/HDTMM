@@ -142,6 +142,76 @@ class HDTMM:
                 out[var].append(val)
         return pd.DataFrame(out)
 
+    def conditional_posterior(
+        self,
+        data: pd.DataFrame,
+        given:  list
+    ) -> np.ndarray:
+        """
+        Compute posterior responsibilities R of shape (N, M)
+        using only the subset of 'given' variables.
+        
+        R[i, m] = p(z=m | x_i[given]).
+        """
+        # stack up log-likelihoods for the 'given' vars
+        loglikes = []
+        for var in given:
+            comps = self.components[var]
+            # each comp.loglike → (N,)
+            mat = np.vstack([c.loglike(data[var]) for c in comps]).T  # (N, M)
+            loglikes.append(mat)
+
+        joint = sum(loglikes) + np.log(self.initial_pi)[None, :]  # (N, M)
+        R = normalize_log_probs(joint, axis=1)
+        return R
+
+
+    def conditional_predict(
+        self,
+        data:      pd.DataFrame,
+        given:     list
+    ) -> pd.DataFrame:
+        """
+        Return the conditional expectation E[x_rem | x_given]
+        for each remaining variable.
+        """
+        R = self.conditional_posterior(data, given)  # (N, M)
+        rem_vars = [v for v in self.components if v not in given]
+
+        # build a DataFrame of predictions
+        preds = {}
+        for var in rem_vars:
+            # assume each Distribution c has a .mean() method
+            mu = np.array([c.mean() for c in self.components[var]])  # (M,)
+            preds[var] = R.dot(mu)  # (N,)
+
+        return pd.DataFrame(preds, index=data.index)
+
+
+    def conditional_sample(
+        self,
+        data:  pd.DataFrame,
+        given: list,
+        seed:  int = None
+    ) -> pd.DataFrame:
+        """
+        Draw one sample from the conditional mixture distribution
+        of the remaining variables, for each row in `data`.
+        """
+        rng = np.random.RandomState(seed)
+        R = self.conditional_posterior(data, given)  # (N, M)
+        rem_vars = [v for v in self.components if v not in given]
+
+        out = {var: [] for var in rem_vars}
+        for i in range(len(data)):
+            # sample latent state z ~ R[i]
+            z = rng.choice(self.M, p=R[i])
+            for var in rem_vars:
+                val = self.components[var][z].sample(rng, size=1)[0]
+                out[var].append(val)
+
+        return pd.DataFrame(out, index=data.index)
+
     def varSub(
         self,
         data: pd.DataFrame,

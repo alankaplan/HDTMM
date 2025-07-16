@@ -5,6 +5,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 import pandas as pd
 from scipy import stats
+from scipy.special import expit
 
 from .utils import rand_simplex, normalize_log_probs, sigmoid
 
@@ -107,6 +108,12 @@ class CategoricalDist(Distribution):
             # no observed data: keep previous probs
             pass
 
+    def mean(self) -> Any:
+        """
+        Modal category—i.e. the category with highest P(cat).
+        """
+        return max(self.probs.items(), key=lambda kv: kv[1])[0]
+
 
 class OrderedDist(Distribution):
     """
@@ -179,6 +186,17 @@ class OrderedDist(Distribution):
             self.mu = mu
             self.var = var
 
+    def mean(self) -> float:
+        """
+        Returns E[X] under the discretized‐normal pmf,
+        i.e. sum_x x * P(X=x), ignoring the missing‐mass.
+        """
+        # integer support
+        xs = np.arange(self.minv, self.maxv + 1)
+        pmf = self._pmf()  # this sums to 1 over xs
+        # compute expectation
+        return float(np.dot(xs, pmf))
+
 
 class RealDist(Distribution):
     """
@@ -244,6 +262,15 @@ class RealDist(Distribution):
             self.mu = mu
             self.var = var
 
+    def mean(self) -> float:
+        """
+        Returns the conditional mean of the real‐valued part:
+          E[X | observed] = mu
+
+        If you need the unconditional mean (i.e. counting the missing
+        mass as zero), use (1 - self.missp) * self.mu.
+        """
+        return float(self.mu)
 
 class ZeroInflatedGammaDist(Distribution):
     """
@@ -338,6 +365,20 @@ class ZeroInflatedGammaDist(Distribution):
                 self.shape = max(k, 1e-3)
                 self.scale = max(θ, 1e-6)
 
+    def mean(self) -> float:
+        """
+        Conditional mean of X given observed (i.e. not missing):
+          E[X | observed]
+            = P(X=0 | observed)*0
+              + P(X>0 | observed)*E[Gamma(shape,scale)]
+            = (1 - p_zero) * (shape * scale)
+
+        To get the unconditional mean (including missing‐mass treated as zero),
+        use (1 - self.missp) * self.mean().
+        """
+        # gamma‐part mean = shape * scale
+        return float((1 - self.p_zero) * (self.shape * self.scale))
+
 
 class InflatedLogisticDist(Distribution):
     """
@@ -431,3 +472,9 @@ class InflatedLogisticDist(Distribution):
             var = float((wfr * (z - mu)**2).sum() / wfr.sum()) + 1e-6
             self.mu = mu
             self.var = var
+
+    def mean(self) -> float:
+        E_frac = expit(self.mu / np.sqrt(1 + (np.pi**2/3)*self.var))
+
+        E_cond = self.p_one + (1 - self.p_one) * E_frac
+        return float(E_cond)
