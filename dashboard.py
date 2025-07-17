@@ -243,13 +243,60 @@ if plot_var != "<all>":
 else:
     st.write("Select a variable in the sidebar to see per-cluster distributions.")
 
-# --- 6.4 Responsibility overview ---
-st.header("📋 Responsibility Statistics")
-max_r = R.max(axis=1)
-fig_r = px.histogram(max_r, nbins=50,
-                     labels={"value": "max responsibility"},
-                     title="Histogram of max responsibility per obs")
-st.plotly_chart(fig_r, use_container_width=True)
+
+# --- 6.4 KL Posterior Split ---
+import pandas as pd
+import plotly.express as px
+
+# --- KL Posterior Split with full‐posterior line ---
+st.header("📊 KL Posterior Split")
+
+if st.button("Run KL Split"):
+    # 1) compute full & per‐var KL
+    kl_full, kl_per_var = model.kl_posterior_split(data)
+
+    st.markdown(f"**Total posterior entropy** (full data): {kl_full:.3f} bits")
+
+    # 2) build DataFrame and sort ascending
+    df_kl = (
+        pd.DataFrame.from_dict(kl_per_var, orient="index", columns=["KL_bits"])
+          .reset_index()
+          .rename(columns={"index": "Variable"})
+          .sort_values("KL_bits", ascending=True)
+    )
+
+    # 3) bar chart, preserving the sorted order
+    fig = px.bar(
+        df_kl,
+        x="Variable",
+        y="KL_bits",
+        title="Average KL Divergence\n(full vs single‐variable posterior)",
+        labels={"KL_bits": "Avg KL (bits)"},
+        text="KL_bits",
+        category_orders={"Variable": df_kl["Variable"].tolist()}
+    )
+    fig.update_traces(texttemplate="%{text:.2f}", textposition="outside")
+
+    # 4) add horizontal line for kl_full
+    fig.add_hline(
+        y=kl_full,
+        line_dash="dash",
+        line_color="firebrick",
+        annotation_text=f"Full posterior entropy: {kl_full:.2f} bits",
+        annotation_position="top right",
+    )
+
+    # 5) tighten up layout
+    fig.update_layout(
+        yaxis=dict(range=[0, max(df_kl["KL_bits"].max(), kl_full) * 1.1]),
+        uniformtext_minsize=8,
+        uniformtext_mode="hide"
+    )
+
+    st.plotly_chart(fig, use_container_width=True)
+
+else:
+    st.write("Click **Run KL Split** to compute and display variable‐wise KL divergences.")
 
 # --- 6.5 Conditional Prediction Demo ---
 st.header("🔄 Conditional Prediction")
