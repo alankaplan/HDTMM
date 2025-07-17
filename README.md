@@ -1,6 +1,6 @@
 # HDTMM (Heterogeneous Data Type Mixture Model)
 
-**Version:** 0.1.0
+**Version:** 0.2.0
 
 A flexible Python toolkit for mixture‐modeling heterogeneous multivariate data with missingness.  
 HDTMM lets you define custom per‐variable component distributions, fit a latent‐mixture model via EM, sample synthetic data, compute KL‐based variable importance, and perform conditional prediction/sampling.
