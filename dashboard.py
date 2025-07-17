@@ -6,6 +6,7 @@ import numpy as np
 import plotly.express as px
 import plotly.graph_objects as go
 from sklearn.decomposition import PCA
+from sklearn.manifold import TSNE
 from scipy import stats
 try:
     from umap import UMAP
@@ -321,7 +322,7 @@ if given:
 st.header("🔍 2D Model‐Space Embedding")
 
 # 1) embedding method selector
-methods = ["PCA"]
+methods = ["PCA", "t-SNE"]
 if has_umap:
     methods.append("UMAP")
 else:
@@ -329,30 +330,51 @@ else:
 
 method = st.sidebar.selectbox("Embedding method", methods)
 
-# 2) optional UMAP params
-if method == "UMAP":
+# Optional hyperparameters
+if method == "PCA":
+    pass  # PCA has no extra sliders here
+elif method == "t-SNE":
+    perplexity     = st.sidebar.slider("t-SNE: perplexity", 5, 50, 30)
+    learning_rate  = st.sidebar.slider("t-SNE: learning rate", 10, 1000, 200)
+    tsne_max_iter      = st.sidebar.slider("t-SNE: max_iter", 250, 2000, 1000, step=50)
+else:  # UMAP
     n_neighbors = st.sidebar.slider("UMAP: n_neighbors", 5, 50, 15)
     min_dist    = st.sidebar.slider("UMAP: min_dist", 0.0, 0.99, 0.1, step=0.01)
 
 # 3) compute embedding
+# responsibilities matrix R already in memory (N × M)
 if method == "PCA":
-    emb_model = PCA(n_components=2)
-    coords = emb_model.fit_transform(R)
-    x_label = f"PC1 ({100*emb_model.explained_variance_ratio_[0]:.1f}% var)"
-    y_label = f"PC2 ({100*emb_model.explained_variance_ratio_[1]:.1f}% var)"
+    emb = PCA(n_components=2)
+    coords = emb.fit_transform(R)
+    x_label = f"PC1 ({100*emb.explained_variance_ratio_[0]:.1f}% var)"
+    y_label = f"PC2 ({100*emb.explained_variance_ratio_[1]:.1f}% var)"
+
+elif method == "t-SNE":
+    emb = TSNE(
+        n_components=2,
+        perplexity=perplexity,
+        learning_rate=learning_rate,
+        max_iter=tsne_max_iter,
+        random_state=42,
+        init="pca"              # often helps convergence
+    )
+    coords = emb.fit_transform(R)
+    x_label, y_label = "t-SNE1", "t-SNE2"
+
 else:  # UMAP
-    emb_model = UMAP(n_components=2, 
-                     n_neighbors=n_neighbors, 
-                     min_dist=min_dist,
-                     random_state=42)
-    coords = emb_model.fit_transform(R)
+    emb = UMAP(
+        n_components=2,
+        n_neighbors=n_neighbors,
+        min_dist=min_dist,
+        random_state=42
+    )
+    coords = emb.fit_transform(R)
     x_label, y_label = "UMAP1", "UMAP2"
 
-# 4) prepare DataFrame
+# 4) prepare DataFrame and Plot
 df_embed = pd.DataFrame(coords, columns=[x_label, y_label])
 df_embed["cluster"] = data["cluster"].astype(str)
 
-# 5) compute centroids
 centroids = (
     df_embed
     .groupby("cluster")[[x_label, y_label]]
@@ -360,15 +382,16 @@ centroids = (
     .reset_index()
 )
 
-# 6) plot
 fig = px.scatter(
     df_embed,
     x=x_label,
     y=y_label,
     color="cluster",
-    title=f"2D {method} of responsibilities",
-    opacity=0.6
+    title=f"2D {method} of Posterior Responsibilities",
+    opacity=0.6,
 )
+
+# Overlay centroids
 fig.add_trace(
     go.Scatter(
         x=centroids[x_label],
@@ -380,7 +403,11 @@ fig.add_trace(
         name="centroids"
     )
 )
+
 fig.update_layout(
-    legend_title="Cluster"
+    legend_title="Cluster",
+    xaxis_title=x_label,
+    yaxis_title=y_label,
 )
+
 st.plotly_chart(fig, use_container_width=True)
