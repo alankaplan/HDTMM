@@ -7,6 +7,14 @@ import plotly.express as px
 import plotly.graph_objects as go
 from sklearn.decomposition import PCA
 from scipy import stats
+try:
+    from umap import UMAP
+    has_umap = True
+except ImportError:
+    has_umap = False
+
+import plotly.graph_objects as go
+import plotly.express as px
 
 from hdtmm.model import HDTMM
 
@@ -310,61 +318,69 @@ if given:
 # -----------------------------------------------------------------------------
 # 6.6 2D Model Space Visualization
 # -----------------------------------------------------------------------------
-st.header("🔍 2D Model‐Space (PCA on Responsibilities)")
+st.header("🔍 2D Model‐Space Embedding")
 
-# Optionally expose as a sidebar toggle
-show_2d = st.sidebar.checkbox("Show 2D cluster embedding", value=True)
-
-if show_2d:
-    # 1) Fit PCA on the full N×M responsibility matrix
-    pca = PCA(n_components=2)
-    coords = pca.fit_transform(R)  # shape = (N,2)
-
-    # 2) Build a DataFrame for plotting
-    df_embed = pd.DataFrame(
-        coords, columns=["PC1", "PC2"]
-    )
-    df_embed["cluster"] = data["cluster"].astype(str)
-
-    # 3) Compute cluster‐wise centroids in PC‐space
-    centroids = (
-        df_embed
-        .groupby("cluster")[["PC1", "PC2"]]
-        .mean()
-        .reset_index()
-    )
-
-    # 4) Scatter‐plot points + centroids
-    fig = px.scatter(
-        df_embed,
-        x="PC1",
-        y="PC2",
-        color="cluster",
-        title="2D PCA of posterior responsibilities",
-        opacity=0.6,
-        width=700,
-        height=500,
-    )
-
-    # 5) Overlay centroids as larger black X’s
-    fig.add_trace(
-        go.Scatter(
-            x=centroids["PC1"],
-            y=centroids["PC2"],
-            mode="markers+text",
-            marker=dict(symbol="x", size=12, color="black"),
-            text=centroids["cluster"],
-            textposition="top center",
-            name="centroids"
-        )
-    )
-
-    fig.update_layout(
-        legend_title="Cluster",
-        xaxis_title="PC1 (%.1f%% variance)" % (100 * pca.explained_variance_ratio_[0]),
-        yaxis_title="PC2 (%.1f%% variance)" % (100 * pca.explained_variance_ratio_[1]),
-    )
-
-    st.plotly_chart(fig, use_container_width=True)
+# 1) embedding method selector
+methods = ["PCA"]
+if has_umap:
+    methods.append("UMAP")
 else:
-    st.write("Toggle the sidebar checkbox to view the 2D embedding.")
+    st.sidebar.warning("Install `umap-learn` to enable UMAP")
+
+method = st.sidebar.selectbox("Embedding method", methods)
+
+# 2) optional UMAP params
+if method == "UMAP":
+    n_neighbors = st.sidebar.slider("UMAP: n_neighbors", 5, 50, 15)
+    min_dist    = st.sidebar.slider("UMAP: min_dist", 0.0, 0.99, 0.1, step=0.01)
+
+# 3) compute embedding
+if method == "PCA":
+    emb_model = PCA(n_components=2)
+    coords = emb_model.fit_transform(R)
+    x_label = f"PC1 ({100*emb_model.explained_variance_ratio_[0]:.1f}% var)"
+    y_label = f"PC2 ({100*emb_model.explained_variance_ratio_[1]:.1f}% var)"
+else:  # UMAP
+    emb_model = UMAP(n_components=2, 
+                     n_neighbors=n_neighbors, 
+                     min_dist=min_dist,
+                     random_state=42)
+    coords = emb_model.fit_transform(R)
+    x_label, y_label = "UMAP1", "UMAP2"
+
+# 4) prepare DataFrame
+df_embed = pd.DataFrame(coords, columns=[x_label, y_label])
+df_embed["cluster"] = data["cluster"].astype(str)
+
+# 5) compute centroids
+centroids = (
+    df_embed
+    .groupby("cluster")[[x_label, y_label]]
+    .mean()
+    .reset_index()
+)
+
+# 6) plot
+fig = px.scatter(
+    df_embed,
+    x=x_label,
+    y=y_label,
+    color="cluster",
+    title=f"2D {method} of responsibilities",
+    opacity=0.6
+)
+fig.add_trace(
+    go.Scatter(
+        x=centroids[x_label],
+        y=centroids[y_label],
+        mode="markers+text",
+        marker=dict(symbol="x", size=12, color="black"),
+        text=centroids["cluster"],
+        textposition="top center",
+        name="centroids"
+    )
+)
+fig.update_layout(
+    legend_title="Cluster"
+)
+st.plotly_chart(fig, use_container_width=True)
