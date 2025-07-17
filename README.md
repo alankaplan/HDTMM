@@ -14,6 +14,7 @@ It also includes an interactive Streamlit dashboard for exploratory analysis.
 - [Installation](#installation)  
 - [Quickstart](#quickstart)  
 - [Command‐Line Scripts](#command‐line-scripts)  
+- [Interactive Dashboard](#interactive-dashboard)
 - [API Reference](#api-reference)  
   - [Model Definition](#model-definition)  
   - [HDTMM Class](#hdtmm-class)  
