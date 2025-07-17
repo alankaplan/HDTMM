@@ -4,6 +4,7 @@
 
 A flexible Python toolkit for mixture‐modeling heterogeneous multivariate data with missingness.  
 HDTMM lets you define custom per‐variable component distributions, fit a latent‐mixture model via EM, sample synthetic data, compute KL‐based variable importance, and perform conditional prediction/sampling.
+It also includes an interactive Streamlit dashboard for exploratory analysis.
 
 ---
 
@@ -12,7 +13,7 @@ HDTMM lets you define custom per‐variable component distributions, fit a laten
 - [Features](#features)  
 - [Installation](#installation)  
 - [Quickstart](#quickstart)  
-- [Command‐Line Interface](#command‐line-interface)  
+- [Command‐Line Scripts](#command‐line-scripts)  
 - [API Reference](#api-reference)  
   - [Model Definition](#model-definition)  
   - [HDTMM Class](#hdtmm-class)  
@@ -32,6 +33,11 @@ HDTMM lets you define custom per‐variable component distributions, fit a laten
 - ✔️ KL‐divergence based variable importance  
 - ✔️ Conditional prediction & sampling  
 - ✔️ Simple CLI (`example.py`) for demonstration  
+- ✔️ Interactive Streamlit dashboard for:
+  - Mixture‐weight overview (pie chart)  
+  - Data preview & per‐cluster distributions  
+  - Variable‐wise KL‐divergence visualizations  
+  - Conditional prediction UI
 
 ---
 
@@ -49,6 +55,10 @@ HDTMM lets you define custom per‐variable component distributions, fit a laten
 3. (Optional) Install as a package
 ```bash
    pip install -e .
+```
+4. If you want to use the dashboard, also install:
+```bash
+   pip install streamlit plotly scikit-learn
 ```
 ---
 
@@ -85,7 +95,7 @@ print("BIC:", est_model.bic_)
 ```
 ---
 
-## Command‐Line Interface
+## Command‐Line Scripts
 
 The `example.py` script bundles a complete workflow:
 ```bash
@@ -109,6 +119,45 @@ optional arguments:
 ```bash
 python example.py --n_samples 2000 --seed 123 --verbose
 ```
+---
+
+## Interactive Dashboard
+
+HDTMM includes a Streamlit‐based dashboard (`dashboard.py`) for interactive exploration of your fitted model and data.
+
+### Features
+
+- **Mixture Weights Pie Chart**  
+  Visualize estimated π across clusters.  
+- **Model Summary**  
+  Display final log-likelihood & BIC.  
+- **Data Preview**  
+  Show first 10 rows of your CSV.  
+- **Per‐Cluster Distributions**  
+  - Categorical: bar charts of probabilities  
+  - Ordered: pmf histograms  
+  - Continuous/Inflated: histograms or density overlays  
+- **KL Posterior Split**  
+  Compute and plot average KL divergence for each variable (compared to full‐data posterior).  
+- **Conditional Prediction UI**  
+  Select a subset of variables and view conditional expectations of the remaining variables.
+
+### Usage
+
+1. Ensure your model is pickled (e.g. `my_hdtmm.pkl`) and your data CSV is available (e.g. `data.csv`).  
+2. Launch the dashboard:
+```bash
+   streamlit run dashboard.py
+```
+3. In the sidebar:
+   - Enter the path to your pickled model.  
+   - Enter the path to your data CSV.  
+   - Click **Load model & data**.  
+4. Explore:
+   - Select a variable to see per‐cluster distributions.  
+   - Click **Run KL Split** for variable importance.  
+   - Use **Given variables** multiselect to perform conditional predictions.
+
 ---
 
 ## API Reference
