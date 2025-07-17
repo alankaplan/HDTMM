@@ -8,6 +8,21 @@ import pandas as pd
 from .utils import logsumexp, normalize_log_probs, rand_simplex
 from .distributions import Distribution
 
+from .distributions import (
+    CategoricalDist,
+    OrderedDist,
+    RealDist,
+    ZeroInflatedGammaDist,
+    InflatedLogisticDist,
+)
+TYPE_MAP = {
+    "C": CategoricalDist,
+    "O": OrderedDist,
+    "R": RealDist,
+    "PR": ZeroInflatedGammaDist,
+    "IL": InflatedLogisticDist,
+}
+
 class HDTMM:
     """
     Hidden Dirichlet Transition Mixture Model.
@@ -25,6 +40,37 @@ class HDTMM:
         # placeholders for final fit metrics
         self.ll_: float = None  # final log-likelihood
         self.bic_: float = None # final BIC
+
+
+    @classmethod
+    def from_file(cls, path: str, M: int):
+        """
+        Initialize HDTMM from a semicolon-separated variable definition file.
+        """
+        model_def = {}
+        with open(path, "r") as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#"):
+                    continue  # Skip empty lines or comments
+                parts = [x.strip() for x in line.split(";")]
+                if len(parts) != 4:
+                    raise ValueError(f"Invalid line: {line}")
+                var, minv, maxv, code = parts
+
+                # Convert min/max to int or None
+                minv = int(minv) if minv not in ("None", "", None) else None
+                maxv = int(maxv) if maxv not in ("None", "", None) else None
+
+                # Map code to class
+                if code not in TYPE_MAP:
+                    raise ValueError(f"Unknown type code: {code}")
+                dist_class = TYPE_MAP[code]
+
+                # Compose model_def entry
+                model_def[var] = (dist_class, minv, maxv, None)  # direction_flag is None for now
+
+        return cls(model_def, M)
 
     def init_params(self, data: pd.DataFrame, seed: int = None) -> None:
         rng = np.random.RandomState(seed)
