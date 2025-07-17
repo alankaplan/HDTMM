@@ -66,12 +66,13 @@ print("Sampling data …")
 data = model.sample(10_000, seed=1)
 print(data.head())
 
+data.to_csv('ex_data.csv', index=False)
 
 # 4) Fit a fresh HDTMM
 print("\nEstimating model from data …")
 model_est = HDTMM(model_def, M=3)
 model_est.fit(data, tol=1e-6, max_iter=500, verbose=True, seed=1)
-
+model_est.save('model_est')
 
 # 5) Compare π
 print("\nMixing weights (π):")
@@ -147,3 +148,8 @@ print('baseline error:')
 print(err_baseline)
 print('model error:')
 print(err)
+
+
+# Creating object from type file
+model_est2 = HDTMM.from_file('types', M=3)
+model_est2.fit(data, tol=1e-6, max_iter=500, verbose=True, seed=1)
