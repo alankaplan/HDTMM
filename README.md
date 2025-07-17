@@ -26,7 +26,7 @@ HDTMM lets you define custom per‐variable component distributions, fit a laten
 ## Features
 
 - ✔️ Arbitrary per‐variable component distributions  
-- ✔️ Built‐in support for missingness (zero‐inflation, point masses, ordered & real‐valued)  
+- ✔️ Built‐in support for missingness
 - ✔️ EM‐based parameter estimation with BIC calculation  
 - ✔️ Synthetic data sampling  
 - ✔️ KL‐divergence based variable importance  
@@ -160,8 +160,8 @@ class HDTMM:
 | `init_params`                | Randomly initialize π and component parameters                              |
 | `fit`                        | EM algorithm to estimate π and component parameters                         |
 | `sample`                     | Draw synthetic samples from the fitted mixture                              |
-| `conditional_predict`        | Compute E[x_rem | x_given] for remaining variables                         |
-| `conditional_sample`         | Sample from p(x_rem | x_given)                                              |
+| `conditional_predict`        | Compute E[x_rem \| x_given] for remaining variables                         |
+| `conditional_sample`         | Sample from p(x_rem \| x_given)                                              |
 | `kl_posterior_split`         | Compute per‐variable KL divergences and full‐data entropy                   |
 | `save` / `load`              | Pickle‐based model persistence                                              |
 
