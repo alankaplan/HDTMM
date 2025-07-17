@@ -80,7 +80,7 @@ class HDTMM:
             for m, comp in enumerate(self.components[var]):
                 comp.m_step(data[var], R[:, m])
 
-    def log_likelihood(self, data: pd.DataFrame) -> float:
+    def log_likelihood(self, data: pd.DataFrame, miss_inform: bool = True) -> float:
         """
         Compute total log-likelihood under current parameters.
         """
@@ -88,7 +88,7 @@ class HDTMM:
         # same assembly as E-step
         loglikes = []
         for var, comps in self.components.items():
-            mat = np.vstack([comp.loglike(data[var]) for comp in comps]).T
+            mat = np.vstack([comp.loglike(data[var], miss_inform=miss_inform) for comp in comps]).T
             loglikes.append(mat)
         joint = sum(loglikes) + np.log(self.initial_pi)[None, :]
         # sum logsumexp over components for each obs
@@ -102,6 +102,7 @@ class HDTMM:
         max_iter: int = 500,
         verbose: bool = False,
         seed: int = None,
+        miss_inform: bool = True,
     ) -> None:
         """
         EM until mixture π converges.
@@ -113,7 +114,7 @@ class HDTMM:
             self.m_step(data, R)
             delta = np.max(np.abs(self.initial_pi - prev_pi))
             if verbose:
-                ll = self.log_likelihood(data)
+                ll = self.log_likelihood(data, miss_inform=miss_inform)
                 print(f"iter {it:3d}, Δπ={delta:.5f},  LL={ll:.3f}")
             if delta < tol:
                 break

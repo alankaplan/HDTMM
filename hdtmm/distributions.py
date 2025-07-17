@@ -67,13 +67,19 @@ class CategoricalDist(Distribution):
             comps.append(CategoricalDist(missp, probs))
         return comps
 
-    def loglike(self, data: pd.Series) -> np.ndarray:
+    def loglike(self, data: pd.Series, miss_inform: bool = True) -> np.ndarray:
         N = len(data)
-        ll = np.full(N, fill_value=np.log(self.missp))
+        if miss_inform:
+            ll = np.full(N, fill_value=np.log(self.missp))
+        else:
+            ll = np.full(N, fill_value=0.0)
         mask = ~data.isna()
         if mask.any():
             p_obs = data[mask].map(lambda v: self.probs.get(v, 1e-12)).values
-            ll[mask] = np.log(1 - self.missp) + np.log(p_obs)
+            if miss_inform:
+                ll[mask] = np.log(1 - self.missp) + np.log(p_obs)
+            else:
+                ll[mask] = np.log(p_obs)
         return ll
 
     def sample(self, rng: np.random.RandomState, size: int = 1) -> List[Any]:
@@ -151,14 +157,20 @@ class OrderedDist(Distribution):
         pdf_sum = pdf.sum() if pdf.sum() > 0 else np.ones_like(pdf)
         return pdf / pdf_sum
 
-    def loglike(self, data: pd.Series) -> np.ndarray:
+    def loglike(self, data: pd.Series, miss_inform: bool = True) -> np.ndarray:
         N = len(data)
-        ll = np.full(N, np.log(self.missp))
+        if miss_inform:
+            ll = np.full(N, np.log(self.missp))
+        else:
+            ll = np.full(N, 0.0)
         mask = ~data.isna()
         if mask.any():
             pmf = self._pmf()
             idx = (data[mask] - self.minv).astype(int).clip(0, len(pmf)-1)
-            ll[mask] = np.log(1 - self.missp) + np.log(pmf[idx])
+            if miss_inform:
+                ll[mask] = np.log(1 - self.missp) + np.log(pmf[idx])
+            else:
+                ll[mask] = np.log(pmf[idx])
         return ll
 
     def sample(self, rng: np.random.RandomState, size: int = 1) -> List[Optional[int]]:
@@ -227,15 +239,23 @@ class RealDist(Distribution):
             comps.append(RealDist(missp, mu, var))
         return comps
 
-    def loglike(self, data: pd.Series) -> np.ndarray:
+    def loglike(self, data: pd.Series, miss_inform: bool = True) -> np.ndarray:
         arr = data.values.astype(float)
-        ll = np.full_like(arr, fill_value=np.log(self.missp), dtype=float)
+        if miss_inform:
+            ll = np.full_like(arr, fill_value=np.log(self.missp), dtype=float)
+        else:
+            ll = np.full_like(arr, fill_value=0, dtype=float)
         mask = ~np.isnan(arr)
         if mask.any():
-            ll[mask] = (
-                np.log(1 - self.missp)
-                + stats.norm(self.mu, np.sqrt(self.var)).logpdf(arr[mask])
-            )
+            if miss_inform:
+                ll[mask] = (
+                    np.log(1 - self.missp)
+                    + stats.norm(self.mu, np.sqrt(self.var)).logpdf(arr[mask])
+                )
+            else:
+                ll[mask] = (
+                    stats.norm(self.mu, np.sqrt(self.var)).logpdf(arr[mask])
+                )
         return ll
 
     def sample(self, rng: np.random.RandomState, size: int = 1) -> List[Optional[float]]:
@@ -306,14 +326,20 @@ class ZeroInflatedGammaDist(Distribution):
             comps.append(ZeroInflatedGammaDist(missp, pz, k, θ))
         return comps
 
-    def loglike(self, data: pd.Series) -> np.ndarray:
+    def loglike(self, data: pd.Series, miss_inform: bool = True) -> np.ndarray:
         arr = data.values.astype(float)
         N = len(arr)
-        ll = np.full(N, np.log(self.missp))
+        if miss_inform:
+            ll = np.full(N, np.log(self.missp))
+        else:
+            ll = np.full(N, 0.0)
         mask_obs = ~np.isnan(arr)
         if mask_obs.any():
             obs = arr[mask_obs]
-            ll[mask_obs] = np.log(1 - self.missp)
+            if miss_inform:
+                ll[mask_obs] = np.log(1 - self.missp)
+            else:
+                ll[mask_obs] = 0
             # zero case
             zero_mask = obs == 0
             ll[mask_obs][zero_mask] += np.log(self.p_zero)
@@ -407,14 +433,20 @@ class InflatedLogisticDist(Distribution):
             comps.append(InflatedLogisticDist(missp, po, mu, var))
         return comps
 
-    def loglike(self, data: pd.Series) -> np.ndarray:
+    def loglike(self, data: pd.Series, miss_inform: bool = True) -> np.ndarray:
         arr = data.values.astype(float)
         N = len(arr)
-        ll = np.full(N, np.log(self.missp))
+        if miss_inform:
+            ll = np.full(N, np.log(self.missp))
+        else:
+            ll = np.full(N, 0.0)
         mask = ~np.isnan(arr)
         if mask.any():
             obs = arr[mask]
-            ll[mask] = np.log(1 - self.missp)
+            if miss_inform:
+                ll[mask] = np.log(1 - self.missp)
+            else:
+                ll[mask] = 0
             # ones
             one_mask = obs == 1
             ll[mask][one_mask] += np.log(self.p_one)
