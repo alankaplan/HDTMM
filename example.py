@@ -149,6 +149,8 @@ print(err_baseline)
 print('model error:')
 print(err)
 
+pred = model_est.conditional_predict(data=data_pred, given=['var4'])
+print(pred)
 
 # Creating object from type file
 model_est2 = HDTMM.from_file('types', M=3)

@@ -225,12 +225,17 @@ class HDTMM:
         R = self.conditional_posterior(data, given)  # (N, M)
         rem_vars = [v for v in self.components if v not in given]
 
-        # build a DataFrame of predictions
         preds = {}
         for var in rem_vars:
-            # assume each Distribution c has a .mean() method
-            mu = np.array([c.mean() for c in self.components[var]])  # (M,)
-            preds[var] = R.dot(mu)  # (N,)
+            comps = self.components[var]
+            if isinstance(comps[0], CategoricalDist):
+                # for each sample, pick the component with highest posterior
+                z_hat = np.argmax(R, axis=1)           # (N,)
+                # .mean() on CategoricalDist gives you the modal category
+                preds[var] = [comps[z].mean() for z in z_hat]
+            else:
+                mu = np.array([c.mean() for c in comps], dtype=float)  # (M,)
+                preds[var] = R.dot(mu)                                 # (N,)
 
         return pd.DataFrame(preds, index=data.index)
 
