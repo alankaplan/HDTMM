@@ -244,12 +244,16 @@ class HDTMM:
             Q = np.clip(R_var, eps, 1.0)
 
             # 3) per-sample KL: sum_m P[i,m] * (log P[i,m] - log Q[i,m])
-            kl_i = np.sum(P * (np.log(P) - np.log(Q)), axis=1)
+            #kl_i = np.sum(P * (np.log(P) - np.log(Q)), axis=1)
+            kl_i = np.sum(Q * np.log(Q), axis=1)
 
             # 4) average across samples
-            kl_per_var[var] = np.log2(np.exp(1))*float(np.mean(kl_i))
+            #kl_per_var[var] = np.log2(np.exp(1))*float(np.mean(kl_i))
+            kl_per_var[var] = -1*np.log2(np.exp(1))*float(np.mean(kl_i))
 
-        return kl_per_var
+        kl_full = -1*np.log2(np.exp(1))*float(np.mean(np.sum(P * np.log(P), axis=1)))
+
+        return kl_full, kl_per_var
 
     def save(self, path: str) -> None:
         """Pickle the model state to disk."""

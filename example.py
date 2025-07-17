@@ -122,8 +122,16 @@ for i_true, i_est in enumerate(mapping):
 #print('KL metric')
 #print(KL_list)
 
-kl = model_est.kl_posterior_split(data=data)
-print('kl split')
+kl_full, kl = model_est.kl_posterior_split(data=data)
+print('uniform')
+print(np.log2(3))
+print('ent initial')
+pinit = model_est.initial_pi
+kl_init = -1*np.log2(np.exp(1))*np.sum(pinit * np.log(pinit))
+print(kl_init)
+print('kl full')
+print(kl_full)
+print('kl each')
 print(kl)
 
 print("Sampling data …")
