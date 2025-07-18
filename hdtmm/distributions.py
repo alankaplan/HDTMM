@@ -515,7 +515,7 @@ class InflatedLogisticDist(Distribution):
         mask_one = obs == 1
         w_one = w_obs[mask_one].sum()
         w_frac = w_obs.sum() - w_one
-        self.p_one = (w_one + 1e-6) / (w_obs.sum() + 1e-6)
+        self.p_one = (w_one + 1) / (w_obs.sum() + 1)
 
         if w_frac > 0:
             y = obs[~mask_one]
@@ -523,7 +523,7 @@ class InflatedLogisticDist(Distribution):
             # logit transform
             z = np.log(y/(1-y))
             mu = float((wfr * z).sum() / wfr.sum())
-            var = float((wfr * (z - mu)**2).sum() / wfr.sum()) + 1e-6
+            var = float((wfr * (z - mu)**2).sum() / wfr.sum()) + 0.001
             self.mu = mu
             self.var = var
 
