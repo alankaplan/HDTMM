@@ -203,7 +203,7 @@ class OrderedDist(Distribution):
             w = resp[mask]
             mu = float((w * vals).sum() / (w.sum()))
             sm = (np.std(data)/100)**2
-            var = sm = ((w * (vals - mu) ** 2).sum() / (w.sum()))
+            var = sm + ((w * (vals - mu) ** 2).sum() / (w.sum()))
             self.mu = mu
             self.var = var
 
@@ -281,16 +281,17 @@ class RealDist(Distribution):
         mask_nan = np.isnan(arr)
         w_nan = resp[mask_nan].sum()
         w_all = resp.sum()
-        self.missp = (w_nan + 1e-6) / (w_all + 1e-6)
+        self.missp = (w_nan + 1) / (w_all + 1)
         mask = ~mask_nan
         if mask.any():
             w = resp[mask]
             x = arr[mask]
-            mu = float((w * x).sum() / (w.sum() + 1e-12))
-            var = ((w * (x - mu) ** 2).sum() / (w.sum() + 1e-12)) + 1e-6
+            mu = float((w * x).sum() / (w.sum()))
+            sm = (np.std(data)/100)**2
+            var = sm + ((w * (x - mu) ** 2).sum() / (w.sum()))
             self.mu = mu
             self.var = var
-
+            
     def mean(self) -> float:
         """
         Returns the conditional mean of the real‐valued part:
