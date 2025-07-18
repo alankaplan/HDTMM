@@ -75,7 +75,9 @@ class CategoricalDist(Distribution):
             ll = np.full(N, fill_value=0.0)
         mask = ~data.isna()
         if mask.any():
-            p_obs = data[mask].map(lambda v: self.probs.get(v, 1e-12)).values
+            k = 1 - sum(list(self.probs.values()))
+            #p_obs = data[mask].map(lambda v: self.probs.get(v, 1e-12)).values
+            p_obs = data[mask].map(lambda v: self.probs.get(v, k)).values
             if miss_inform:
                 ll[mask] = np.log(1 - self.missp) + np.log(p_obs)
             else:
@@ -99,16 +101,19 @@ class CategoricalDist(Distribution):
         w_nan = resp[mask_nan].sum()
         w_all = resp.sum()
         # update missing probability
-        self.missp = (w_nan + 1e-6) / (w_all + 1e-6)
+        self.missp = (w_nan + 1) / (w_all + 1)
         # update observed-category probs
         mask_obs = ~mask_nan
         if mask_obs.any():
             weights = resp[mask_obs]
             cats = data[mask_obs]
             counts: Dict[Any, float] = {}
-            tot = weights.sum() + 1e-12
+            #tot = weights.sum() + 1e-12
+            p_unob = 1./(2. + weights.sum())
+            k = len(cats.unique())
+            f_unob = p_unob/k
             for cat in cats.unique():
-                counts[cat] = float(weights[cats == cat].sum() / tot)
+                counts[cat] = float((weights[cats == cat].sum() + 1 / k)/(weights.sum() + 1) - f_unob)
             self.probs = counts
         else:
             # no observed data: keep previous probs
