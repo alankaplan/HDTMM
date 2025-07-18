@@ -378,7 +378,7 @@ class ZeroInflatedGammaDist(Distribution):
         mask_nan = np.isnan(arr)
         w_nan = resp[mask_nan].sum()
         w_all = resp.sum()
-        self.missp = (w_nan + 1e-6) / (w_all + 1e-6)
+        self.missp = (w_nan + 1) / (w_all + 1)
 
         # zeros vs positives
         mask_obs = ~mask_nan
@@ -388,18 +388,30 @@ class ZeroInflatedGammaDist(Distribution):
             zero_mask = obs == 0
             w_zero = w_obs[zero_mask].sum()
             w_pos = w_obs.sum() - w_zero
-            self.p_zero = (w_zero + 1e-6) / (w_obs.sum() + 1e-6)
+            self.p_zero = (w_zero + 1) / (w_obs.sum() + 1)
 
             # update gamma via method-of-moments on positives
             if w_pos > 0:
                 x_pos = obs[~zero_mask]
                 wpos = w_obs[~zero_mask]
                 mean = float((wpos * x_pos).sum() / wpos.sum())
-                var  = float((wpos * (x_pos - mean)**2).sum() / wpos.sum()) + 1e-6
-                k = mean**2 / var
-                θ = var / mean
-                self.shape = max(k, 1e-3)
-                self.scale = max(θ, 1e-6)
+        
+                s = np.log(mean) - (wpos * np.log(x_pos)).sum()/wpos.sum()
+                if s == 0:
+                    sm = (np.std(data)/100)**2
+                    k = mean**2 / sm
+                    θ = sm / mean
+                else:
+                    k = (3 - s + np.sqrt((s - 3)**2 + 14*s))/(12*s)
+                    θ = mean/k
+
+                #var  = float((wpos * (x_pos - mean)**2).sum() / wpos.sum()) + 1e-6
+                #k = mean**2 / var
+                #θ = var / mean
+                #self.shape = max(k, 1e-3)
+                #self.scale = max(θ, 1e-6)
+                self.shape = k
+                self.scale = θ
 
     def mean(self) -> float:
         """
