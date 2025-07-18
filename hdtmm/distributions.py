@@ -172,10 +172,13 @@ class OrderedDist(Distribution):
         if mask.any():
             pmf = self._pmf()
             idx = (data[mask] - self.minv).astype(int).clip(0, len(pmf)-1)
+            N_nm = len(mask)
+            pv = pmf[idx]*N_nm + 1
+            pv = pv/np.sum(pv)
             if miss_inform:
-                ll[mask] = np.log(1 - self.missp) + np.log(pmf[idx])
+                ll[mask] = np.log(1 - self.missp) + np.log(pv)
             else:
-                ll[mask] = np.log(pmf[idx])
+                ll[mask] = np.log(pv)
         return ll
 
     def sample(self, rng: np.random.RandomState, size: int = 1) -> List[Optional[int]]:
@@ -193,13 +196,14 @@ class OrderedDist(Distribution):
         mask_nan = data.isna()
         w_nan = resp[mask_nan].sum()
         w_all = resp.sum()
-        self.missp = (w_nan + 1e-6) / (w_all + 1e-6)
+        self.missp = (w_nan + 1) / (w_all + 1)
         mask = ~mask_nan
         if mask.any():
             vals = data[mask].astype(float)
             w = resp[mask]
-            mu = float((w * vals).sum() / (w.sum() + 1e-12))
-            var = ((w * (vals - mu) ** 2).sum() / (w.sum() + 1e-12)) + 1e-6
+            mu = float((w * vals).sum() / (w.sum()))
+            sm = (np.std(data)/100)**2
+            var = sm = ((w * (vals - mu) ** 2).sum() / (w.sum()))
             self.mu = mu
             self.var = var
 
