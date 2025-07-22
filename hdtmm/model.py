@@ -100,7 +100,7 @@ class HDTMM:
     def num_params(self):
         return self.count_params()
 
-    def e_step(self, data: pd.DataFrame) -> np.ndarray:
+    def e_step(self, data: pd.DataFrame, miss_inform: bool = True) -> np.ndarray:
         """
         E-step: compute responsibilities R of shape (N, M).
         """
@@ -109,7 +109,7 @@ class HDTMM:
         loglikes = []
         for var, comps in self.components.items():
             # each comp.loglike -> (N,)
-            mat = np.vstack([comp.loglike(data[var]) for comp in comps]).T  # (N, M)
+            mat = np.vstack([comp.loglike(data[var], miss_inform=miss_inform) for comp in comps]).T  # (N, M)
             loglikes.append(mat)
         joint = sum(loglikes) + np.log(self.initial_pi)[None, :]
         # normalize in log domain -> responsibilities
@@ -120,7 +120,9 @@ class HDTMM:
         M-step: update mixture weights and each distribution.
         """
         # mixture weights
-        self.initial_pi = R.mean(axis=0)
+        R0 = R + 0.001
+        R0 = R0/R.sum(axis=1)[:, None]
+        self.initial_pi = R0.mean(axis=0)
         # per-variable update
         for j, var in enumerate(self.components):
             for m, comp in enumerate(self.components[var]):
@@ -156,11 +158,11 @@ class HDTMM:
         self.init_params(data, seed=seed)
         prev_pi = self.initial_pi.copy()
         for it in range(max_iter):
-            R = self.e_step(data)
+            R = self.e_step(data, miss_inform=miss_inform)
             self.m_step(data, R)
             delta = np.max(np.abs(self.initial_pi - prev_pi))
             if verbose:
-                ll = self.log_likelihood(data, miss_inform=miss_inform)
+                ll = self.log_likelihood(data)
                 print(f"iter {it:3d}, Δπ={delta:.5f},  LL={ll:.3f}")
             if delta < tol:
                 break
@@ -172,7 +174,11 @@ class HDTMM:
         self.ll_ = self.log_likelihood(data)
         N = len(data)
         # BIC = k*ln(N) - 2*LL  (k = self.num_params)
-        self.bic_ = self.num_params * np.log(N) - 2 * self.ll_
+        if miss_inform:
+            self.bic_ = self.num_params * np.log(N) - 2 * self.ll_
+        else:
+            self.bic_ = (self.num_params - len(self.model_def)) * np.log(N) - 2 * self.ll_
+
         if verbose:
             print(f"Final LL={self.ll_:.3f}, BIC={self.bic_:.3f}")
 
