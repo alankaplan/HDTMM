@@ -197,7 +197,7 @@ class OrderedDist(Distribution):
         mask_nan = data.isna()
         w_nan = resp[mask_nan].sum()
         w_all = resp.sum()
-        self.missp = (w_nan + 1) / (w_all + 1)
+        self.missp = (w_nan + 1) / (w_all + 1.01)
         mask = ~mask_nan
         if mask.any():
             vals = data[mask].astype(float)
@@ -282,7 +282,7 @@ class RealDist(Distribution):
         mask_nan = np.isnan(arr)
         w_nan = resp[mask_nan].sum()
         w_all = resp.sum()
-        self.missp = (w_nan + 1) / (w_all + 1)
+        self.missp = (w_nan + 1) / (w_all + 1.01)
         mask = ~mask_nan
         if mask.any():
             w = resp[mask]
@@ -379,7 +379,7 @@ class ZeroInflatedGammaDist(Distribution):
         mask_nan = np.isnan(arr)
         w_nan = resp[mask_nan].sum()
         w_all = resp.sum()
-        self.missp = (w_nan + 1) / (w_all + 1)
+        self.missp = (w_nan + 1) / (w_all + 1.01)
 
         # zeros vs positives
         mask_obs = ~mask_nan
@@ -504,7 +504,7 @@ class InflatedLogisticDist(Distribution):
         mask_nan = np.isnan(arr)
         w_nan = resp[mask_nan].sum()
         w_all = resp.sum()
-        self.missp = (w_nan + 1e-6) / (w_all + 1e-6)
+        self.missp = (w_nan + 1) / (w_all + 1.01)
 
         mask = ~mask_nan
         if not mask.any():
