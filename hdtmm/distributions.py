@@ -63,6 +63,7 @@ class CategoricalDist(Distribution):
         for _ in range(M):
             missp = rng.rand() * 0.5
             base = rand_simplex(len(cats), rng)
+            base = base - 0.1*np.min(base)
             probs = {cats[i]: float(base[i]) for i in range(len(cats))}
             comps.append(CategoricalDist(missp, probs))
         return comps
@@ -101,7 +102,7 @@ class CategoricalDist(Distribution):
         w_nan = resp[mask_nan].sum()
         w_all = resp.sum()
         # update missing probability
-        self.missp = (w_nan + 1) / (w_all + 1)
+        self.missp = (w_nan + 1) / (w_all + 1.01)
         # update observed-category probs
         mask_obs = ~mask_nan
         if mask_obs.any():
