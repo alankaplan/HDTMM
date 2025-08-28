@@ -3,7 +3,7 @@ from setuptools import setup, find_packages
 
 setup(
     name="hdtmm",
-    version="0.1.0",
+    version="0.2.0",
     description="Heterogeneous Data Type Mixture Model",
     author="Alan D. Kaplan",
     python_requires=">=3.7",
