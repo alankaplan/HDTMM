@@ -33,7 +33,7 @@ It also includes an interactive Streamlit dashboard for exploratory analysis.
 - ✔️ Synthetic data sampling  
 - ✔️ KL‐divergence based variable importance  
 - ✔️ Conditional prediction & sampling  
-- ✔️ Simple CLI (`example.py`) for demonstration  
+- ✔️ Example (`example.py`) for demonstration  
 - ✔️ Interactive Streamlit dashboard for:
   - Mixture‐weight overview (pie chart)  
   - Data preview & per‐cluster distributions  
