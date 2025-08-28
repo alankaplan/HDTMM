@@ -441,6 +441,11 @@ class InflatedLogisticDist(Distribution):
         self.mu = mu
         self.var = var
 
+    @property
+    def num_params(self):
+        # missp, p_zero, mu, var
+        return 4
+
     @classmethod
     def initialize_components(
         cls, data: pd.Series, M: int, rng: np.random.RandomState
