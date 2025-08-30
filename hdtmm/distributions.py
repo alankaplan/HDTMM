@@ -389,7 +389,7 @@ class ZeroInflatedGammaDist(Distribution):
             zero_mask = obs == 0
             w_zero = w_obs[zero_mask].sum()
             w_pos = w_obs.sum() - w_zero
-            self.p_zero = (w_zero + 1) / (w_obs.sum() + 1)
+            self.p_zero = (w_zero + 1) / (w_obs.sum() + 1.01)
 
             # update gamma via method-of-moments on positives
             if w_pos > 0:
@@ -521,7 +521,7 @@ class InflatedLogisticDist(Distribution):
         mask_one = obs == 1
         w_one = w_obs[mask_one].sum()
         w_frac = w_obs.sum() - w_one
-        self.p_one = (w_one + 1) / (w_obs.sum() + 1)
+        self.p_one = (w_one + 1) / (w_obs.sum() + 1.01)    # ensure not 0 or 1
 
         if w_frac > 0:
             y = obs[~mask_one]
